@@ -28,10 +28,12 @@ deploy_backend() {
   echo "==> Deploying backend..."
   cd "$BACKEND_DIR"
   npm install --omit=dev
+
   echo "==> Generating Prisma client..."
-  npx prisma generate
+  npx prisma@5.22.0 generate
+
   echo "==> Running database migrations..."
-  npx prisma migrate deploy
+  npx prisma@5.22.0 migrate deploy
 }
 
 build_frontend() {
