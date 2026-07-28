@@ -1007,6 +1007,7 @@ function EmailCampaignsPage({
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [showLeadPicker, setShowLeadPicker] = useState(false);
   const [success, setSuccess] = useState('');
+  const [sending, setSending] = useState(false);
 
   const [form, setForm] = useState({
     from: user?.email || 'alex@leadflow.io',
@@ -1119,14 +1120,50 @@ function EmailCampaignsPage({
     body: form.body,
   });
 
-  const handleSend = () => {
+  const handleSend = async () => {
+    if (!form.to.trim()) {
+      setSuccess('Please specify at least one recipient email in the To field.');
+      return;
+    }
+
     if (!form.subject.trim() || !form.body.trim()) {
       setSuccess('Please enter both subject and message.');
       return;
     }
 
-    onSend(createHistoryItem('Sent'));
-    setSuccess('Email saved to Email History.');
+    setSending(true);
+
+    try {
+      const token = localStorage.getItem('lf_token');
+      const response = await fetch('/api/emails/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          to: form.to,
+          subject: form.subject.trim(),
+          body: form.body.trim(),
+          template_id: selectedTemplateId || null,
+          fromEmail: form.from || undefined,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to send bulk email.');
+      }
+
+      onSend(createHistoryItem('Sent'));
+      setSuccess('Email sent via SMTP and saved to Email History.');
+    } catch (err) {
+      console.error(err);
+      setSuccess(err.message || 'Error sending email.');
+    } finally {
+      setSending(false);
+    }
   };
 
   const handleSaveDraft = () => {
@@ -1163,11 +1200,12 @@ function EmailCampaignsPage({
 
           <button
             type="button"
+            disabled={sending}
             onClick={handleSend}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20 disabled:opacity-50"
           >
             <Send size={16} />
-            Send Bulk Email
+            {sending ? 'Sending...' : 'Send Bulk Email'}
           </button>
         </div>
       </div>
@@ -1263,11 +1301,12 @@ function EmailCampaignsPage({
 
           <button
             type="button"
+            disabled={sending}
             onClick={handleSend}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20 disabled:opacity-50"
           >
             <Send size={16} />
-            Send Email
+            {sending ? 'Sending...' : 'Send Email'}
           </button>
         </div>
       </div>
@@ -1645,24 +1684,54 @@ function TemplateModal({ template, onSave, onClose }) {
 
 
 function EmailHistoryPage({ history }) {
+  const [dbHistory, setDbHistory] = useState([]);
   const [search, setSearch] = useState('');
   const [date, setDate] = useState('');
   const [status, setStatus] = useState('All Statuses');
   const [selectedHistory, setSelectedHistory] = useState(null);
   const [page, setPage] = useState(1);
 
-  const filteredHistory = history.filter((item) => {
+  const fetchLogs = async () => {
+    try {
+      const token = localStorage.getItem('lf_token');
+      const response = await fetch('/api/emails/logs', {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (response.ok) {
+        const logs = await response.json();
+        setDbHistory(logs);
+      }
+    } catch (err) {
+      console.error('Failed to fetch email logs:', err);
+    }
+  };
+
+  useEffect(() => {
+    fetchLogs();
+  }, []);
+
+  const combinedHistory = useMemo(() => {
+    const dbIds = new Set(dbHistory.map((item) => String(item.id)));
+    const filteredLocal = history.filter((item) => !dbIds.has(String(item.id)));
+    return [...dbHistory, ...filteredLocal];
+  }, [dbHistory, history]);
+
+  const filteredHistory = combinedHistory.filter((item) => {
     const searchValue = search.toLowerCase();
 
     const matchesSearch =
-      item.recipient.toLowerCase().includes(searchValue) ||
-      item.email.toLowerCase().includes(searchValue) ||
-      item.subject.toLowerCase().includes(searchValue);
+      (item.recipient || '').toLowerCase().includes(searchValue) ||
+      (item.email || '').toLowerCase().includes(searchValue) ||
+      (item.subject || '').toLowerCase().includes(searchValue);
 
     const matchesStatus =
-      status === 'All Statuses' || item.status.toLowerCase() === status.toLowerCase();
+      status === 'All Statuses' ||
+      (item.status || '').toLowerCase() === status.toLowerCase();
 
-    const matchesDate = !date || item.date.includes(date);
+    const matchesDate = !date || (item.date || '').includes(date);
 
     return matchesSearch && matchesStatus && matchesDate;
   });
@@ -1755,7 +1824,7 @@ function EmailHistoryPage({ history }) {
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
                         <div className="h-8 w-8 rounded-full bg-cyan-600 text-white flex items-center justify-center text-xs font-bold">
-                          {item.recipient
+                          {(item.recipient || 'R')
                             .split(' ')
                             .map((part) => part.charAt(0))
                             .join('')
@@ -1806,7 +1875,7 @@ function EmailHistoryPage({ history }) {
 
         <div className="px-5 py-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <p className="text-sm text-slate-500">
-            Showing <span className="font-semibold text-slate-700">{visibleRows.length}</span> of 248 emails
+            Showing <span className="font-semibold text-slate-700">{visibleRows.length}</span> of {filteredHistory.length} emails
           </p>
 
           <div className="flex items-center gap-2">
@@ -1819,7 +1888,7 @@ function EmailHistoryPage({ history }) {
               Previous
             </button>
 
-            {[1, 2].map((item) => (
+            {Array.from({ length: pageCount }, (_, i) => i + 1).map((item) => (
               <button
                 key={item}
                 type="button"
@@ -2417,10 +2486,11 @@ function SettingsPage({ user, roleName }) {
   });
 
   const [emailSettings, setEmailSettings] = useState({
-    smtpHost: 'smtp.sendgrid.net',
-    smtpPort: '587',
-    fromName: getUserFullName(user),
-  });
+  smtpHost: 'smtp.gmail.com',
+  smtpPort: '587',
+  fromName: 'LeadFlow CRM',
+  senderEmail: '',
+});
 
   const [saved, setSaved] = useState('');
 
@@ -2504,11 +2574,14 @@ function SettingsPage({ user, roleName }) {
             onChange={(value) => updateEmailSetting('smtpPort', value)}
           />
 
-          <SettingsInput
-            label="From Name"
-            value={emailSettings.fromName}
-            onChange={(value) => updateEmailSetting('fromName', value)}
-          />
+         <SettingsInput
+              label="Sender Email"
+              type="email"
+              value={emailSettings.senderEmail}
+              onChange={(value) =>
+                updateEmailSetting('senderEmail', value)
+              }
+            />
 
           <button
             type="button"

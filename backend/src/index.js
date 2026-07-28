@@ -8,6 +8,7 @@ import importRoutes from './routes/importRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
 import leadDetailsRoutes from './routes/leadDetailsRoutes.js';
 import userRoutes from './routes/userRoutes.js';
+import emailRoutes from './routes/emailRoutes.js';
 
 dotenv.config();
 
@@ -23,13 +24,14 @@ app.use('/api/imports', importRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/lead-details', leadDetailsRoutes);
 app.use('/api/users', userRoutes);
+app.use('/api/emails', emailRoutes);
 
 app.use((err, req, res, next) => {
   console.error(err);
   return res.status(500).json({ error: 'Internal system server error.' });
 });
 
-const PORT = process.env.PORT || 5000 ;
+const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
   console.log(`LeadFlow Secure Engine running on port ${PORT}`);
 });

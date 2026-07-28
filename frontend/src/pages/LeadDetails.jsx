@@ -831,11 +831,10 @@ function LeadEmailModal({
     setSelectedTemplateId,
   ] = useState('');
 
-  const [subject, setSubject] =
-    useState('');
+  const [subject, setSubject] = useState('');
   const [body, setBody] = useState('');
-  const [error, setError] =
-    useState('');
+  const [error, setError] = useState('');
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
     const handleEscape = (event) => {
@@ -844,16 +843,8 @@ function LeadEmailModal({
       }
     };
 
-    window.addEventListener(
-      'keydown',
-      handleEscape
-    );
-
-    return () =>
-      window.removeEventListener(
-        'keydown',
-        handleEscape
-      );
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
   }, [onClose]);
 
   const applyTemplate = (templateId) => {
@@ -867,61 +858,71 @@ function LeadEmailModal({
     }
 
     const template = templates.find(
-      (item) =>
-        String(item.id) ===
-        String(templateId)
+      (item) => String(item.id) === String(templateId)
     );
 
     if (!template) return;
 
-    setSubject(
-      replaceLeadVariables(
-        template.subject,
-        lead
-      )
-    );
-
-    setBody(
-      replaceLeadVariables(
-        template.body,
-        lead
-      )
-    );
+    setSubject(replaceLeadVariables(template.subject, lead));
+    setBody(replaceLeadVariables(template.body, lead));
   };
 
-  const handleSend = () => {
+  const handleSend = async () => {
     setError('');
 
     if (!lead.email) {
-      setError(
-        'This lead does not have an email address.'
-      );
+      setError('This lead does not have an email address.');
       return;
     }
 
-    if (
-      !subject.trim() ||
-      !body.trim()
-    ) {
-      setError(
-        'Please enter both subject and message.'
-      );
+    if (!subject.trim() || !body.trim()) {
+      setError('Please enter both subject and message.');
       return;
     }
 
-    onSend({
-      id: Date.now(),
-      date: new Date().toLocaleString(),
-      recipient:
-        getLeadDisplayName(lead),
-      email: lead.email,
-      subject: subject.trim(),
-      status: 'Sent',
-      body: body.trim(),
-      lead_id: lead.id,
-      template_id:
-        selectedTemplateId || null,
-    });
+    setSending(true);
+
+    try {
+      const token = localStorage.getItem('lf_token');
+      const response = await fetch('/api/emails/send', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          to: lead.email,
+          subject: subject.trim(),
+          body: body.trim(),
+          lead_id: lead.id,
+          template_id: selectedTemplateId || null,
+          fromEmail: senderEmail || undefined,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to send email.');
+      }
+
+      onSend({
+        id: Date.now(),
+        date: new Date().toLocaleString(),
+        recipient: getLeadDisplayName(lead),
+        email: lead.email,
+        subject: subject.trim(),
+        status: 'Sent',
+        body: body.trim(),
+        lead_id: lead.id,
+        template_id: selectedTemplateId || null,
+      });
+    } catch (err) {
+      console.error(err);
+      setError(err.message || 'Error sending email via SMTP.');
+    } finally {
+      setSending(false);
+    }
   };
 
   const modalContent = (
@@ -939,8 +940,7 @@ function LeadEmailModal({
             </h3>
 
             <p className="text-sm text-slate-500 mt-1 truncate">
-              Compose an email for{' '}
-              {getLeadDisplayName(lead)}
+              Compose an email for {getLeadDisplayName(lead)}
             </p>
           </div>
 
@@ -980,27 +980,18 @@ function LeadEmailModal({
 
             <select
               value={selectedTemplateId}
-              onChange={(event) =>
-                applyTemplate(
-                  event.target.value
-                )
-              }
+              onChange={(event) => applyTemplate(event.target.value)}
               className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
             >
               <option value="">
                 No template — write manually
               </option>
 
-              {templates.map(
-                (template) => (
-                  <option
-                    key={template.id}
-                    value={template.id}
-                  >
-                    {template.name}
-                  </option>
-                )
-              )}
+              {templates.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.name}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -1013,9 +1004,7 @@ function LeadEmailModal({
               type="text"
               value={subject}
               onChange={(event) => {
-                setSubject(
-                  event.target.value
-                );
+                setSubject(event.target.value);
                 setError('');
               }}
               placeholder="Enter subject line..."
@@ -1041,10 +1030,7 @@ function LeadEmailModal({
           </div>
 
           <p className="text-xs text-slate-400">
-            Template variables such as{' '}
-            {'{{first_name}}'} and{' '}
-            {'{{company}}'} are replaced
-            automatically.
+            Template variables such as {'{{first_name}}'} and {'{{company}}'} are replaced automatically.
           </p>
         </div>
 
@@ -1052,7 +1038,8 @@ function LeadEmailModal({
           <button
             type="button"
             onClick={onClose}
-            className="w-full sm:w-auto sm:min-w-[120px] px-4 py-2.5 border border-slate-200 bg-white rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
+            disabled={sending}
+            className="w-full sm:w-auto sm:min-w-[120px] px-4 py-2.5 border border-slate-200 bg-white rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
           >
             Cancel
           </button>
@@ -1060,10 +1047,11 @@ function LeadEmailModal({
           <button
             type="button"
             onClick={handleSend}
-            className="w-full sm:w-auto sm:min-w-[145px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700"
+            disabled={sending}
+            className="w-full sm:w-auto sm:min-w-[145px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
           >
             <Send size={15} />
-            Send Email
+            {sending ? 'Sending...' : 'Send Email'}
           </button>
         </div>
       </div>
