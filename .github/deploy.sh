@@ -20,6 +20,8 @@ FRONTEND_DIR="$PROJECT_DIR/frontend"
 PM2_APP="leadflow-crm"   # PM2 process name for the backend
 
 pull_latest() {
+  echo "==> Clearing local server lockfile conflict..."
+  rm -f "$BACKEND_DIR/package-lock.json"
   echo "==> Pulling latest from origin/$GIT_BRANCH..."
   git -C "$PROJECT_DIR" pull origin "$GIT_BRANCH"
 }
