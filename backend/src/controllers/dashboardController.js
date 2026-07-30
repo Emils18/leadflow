@@ -76,6 +76,51 @@ export const loadMetrics = async (req, res) => {
       },
     });
 
+    // Calculate live Weekly Outreach data from EmailLog table
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const weeklyOutreachMap = {
+      Mon: { day: 'Mon', sent: 0, replies: 0 },
+      Tue: { day: 'Tue', sent: 0, replies: 0 },
+      Wed: { day: 'Wed', sent: 0, replies: 0 },
+      Thu: { day: 'Thu', sent: 0, replies: 0 },
+      Fri: { day: 'Fri', sent: 0, replies: 0 },
+      Sat: { day: 'Sat', sent: 0, replies: 0 },
+      Sun: { day: 'Sun', sent: 0, replies: 0 },
+    };
+
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
+    const emailLogs = await prisma.emailLog.findMany({
+      where: {
+        sent_at: { gte: sevenDaysAgo },
+        ...(isAdmin ? {} : { lead: { assigned_user_id: req.user.id } }),
+      },
+      select: { sent_at: true, status: true },
+    });
+
+    emailLogs.forEach((log) => {
+      if (log.sent_at) {
+        const dayName = days[new Date(log.sent_at).getDay()];
+        if (weeklyOutreachMap[dayName]) {
+          weeklyOutreachMap[dayName].sent += 1;
+          if (String(log.status).toLowerCase() === 'replied') {
+            weeklyOutreachMap[dayName].replies += 1;
+          }
+        }
+      }
+    });
+
+    const weeklyOutreach = [
+      weeklyOutreachMap.Mon,
+      weeklyOutreachMap.Tue,
+      weeklyOutreachMap.Wed,
+      weeklyOutreachMap.Thu,
+      weeklyOutreachMap.Fri,
+      weeklyOutreachMap.Sat,
+      weeklyOutreachMap.Sun,
+    ];
+
     return res.json({
       scope: isAdmin ? 'admin' : 'staff',
       metrics: {
@@ -84,6 +129,7 @@ export const loadMetrics = async (req, res) => {
         repliesCount,
         convertedCount,
       },
+      weeklyOutreach,
       funnel: statusCounts.map((st) => ({
         name: st.status_name,
         count: st._count.leads,

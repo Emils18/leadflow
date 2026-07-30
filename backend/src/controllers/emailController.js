@@ -1,5 +1,5 @@
 import prisma from '../utils/db.js';
-import { sendMail } from '../utils/mailer.js';
+import { sendMail, testSmtpConnection } from '../utils/mailer.js';
 
 export const sendEmailController = async (req, res) => {
   try {
@@ -153,5 +153,118 @@ export const getEmailLogsController = async (req, res) => {
   } catch (error) {
     console.error('Fetch Email Logs Error:', error);
     return res.status(500).json({ error: 'Failed to retrieve email history.' });
+  }
+};
+
+export const getSmtpSettingsController = async (req, res) => {
+  try {
+    const setting = await prisma.smtpSetting.findFirst({
+      where: { is_active: true },
+      orderBy: { id: 'desc' },
+    });
+
+    if (!setting) {
+      return res.status(200).json({
+        smtpHost: process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com',
+        smtpPort: String(process.env.CUBETECH_SMTP_PORT || '2525'),
+        encryption: (process.env.CUBETECH_SMTP_SECURE || 'tls').toUpperCase(),
+        smtpUsername: process.env.CUBETECH_SMTP_USER || '',
+        smtpPassword: '',
+        senderEmail: process.env.CUBETECH_SMTP_FROM || 'act.cminguito@gmail.com',
+        fromName: process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations',
+      });
+    }
+
+    return res.status(200).json({
+      smtpHost: setting.smtp_host,
+      smtpPort: String(setting.smtp_port),
+      encryption: setting.use_tls ? 'TLS' : 'SSL',
+      smtpUsername: setting.smtp_username,
+      smtpPassword: '',
+      senderEmail: setting.from_email,
+      fromName: setting.from_name,
+    });
+  } catch (error) {
+    console.error('Fetch SMTP Settings Error:', error);
+    return res.status(500).json({ error: 'Failed to load SMTP configuration.' });
+  }
+};
+
+export const updateSmtpSettingsController = async (req, res) => {
+  try {
+    const { smtpHost, smtpPort, encryption, smtpUsername, smtpPassword, senderEmail, fromName } = req.body;
+
+    if (!smtpHost || !smtpPort || !senderEmail) {
+      return res.status(400).json({ error: 'SMTP Host, SMTP Port, and Sender Email are required.' });
+    }
+
+    const existing = await prisma.smtpSetting.findFirst({ orderBy: { id: 'desc' } });
+
+    let updated;
+    const isTls = String(encryption).toUpperCase() !== 'SSL';
+
+    if (existing) {
+      updated = await prisma.smtpSetting.update({
+        where: { id: existing.id },
+        data: {
+          smtp_host: smtpHost,
+          smtp_port: Number(smtpPort),
+          smtp_username: smtpUsername || '',
+          smtp_password_encrypted: smtpPassword || existing.smtp_password_encrypted,
+          from_name: fromName || 'Cube Tech Innovations',
+          from_email: senderEmail,
+          use_tls: isTls,
+          is_active: true,
+        },
+      });
+    } else {
+      updated = await prisma.smtpSetting.create({
+        data: {
+          smtp_host: smtpHost,
+          smtp_port: Number(smtpPort),
+          smtp_username: smtpUsername || '',
+          smtp_password_encrypted: smtpPassword || '',
+          from_name: fromName || 'Cube Tech Innovations',
+          from_email: senderEmail,
+          use_tls: isTls,
+          is_active: true,
+        },
+      });
+    }
+
+    return res.status(200).json({
+      message: 'SMTP Configuration saved successfully.',
+      setting: updated,
+    });
+  } catch (error) {
+    console.error('Save SMTP Settings Error:', error);
+    return res.status(500).json({ error: 'Failed to save SMTP configuration.' });
+  }
+};
+
+export const testSmtpConnectionController = async (req, res) => {
+  try {
+    const { smtpHost, smtpPort, encryption, smtpUsername, smtpPassword, senderEmail, fromName, testRecipient } = req.body;
+    const recipient = testRecipient || req.user?.email;
+
+    await testSmtpConnection({
+      host: smtpHost,
+      port: smtpPort,
+      encryption,
+      username: smtpUsername,
+      password: smtpPassword,
+      fromEmail: senderEmail,
+      fromName,
+      testRecipient: recipient,
+    });
+
+    return res.status(200).json({
+      message: `SMTP Connection test successful! Test email dispatched to ${recipient}.`,
+    });
+  } catch (error) {
+    console.error('Test SMTP Connection Error:', error);
+    return res.status(400).json({
+      error: `SMTP Test Failed: ${error.message || 'Unable to connect to SMTP server.'}`,
+    });
   }
 };

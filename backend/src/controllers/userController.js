@@ -154,3 +154,30 @@ export const updateUser = async (req, res) => {
     return res.status(500).json({ error: 'Failed to update user.' });
   }
 };
+
+/**
+ * PATCH /api/users/:id/reset-password
+ * Admin-only: reset staff password.
+ */
+export const resetPassword = async (req, res) => {
+  const userId = Number(req.params.id);
+  const { new_password } = req.body;
+
+  if (!userId || !new_password) {
+    return res.status(400).json({ error: 'User ID and new password are required.' });
+  }
+
+  try {
+    const passwordHash = await bcrypt.hash(new_password, 10);
+
+    await prisma.user.update({
+      where: { id: userId },
+      data: { password_hash: passwordHash },
+    });
+
+    return res.json({ message: 'User password reset successfully.' });
+  } catch (err) {
+    console.error('Reset password error:', err);
+    return res.status(500).json({ error: 'Failed to reset user password.' });
+  }
+};

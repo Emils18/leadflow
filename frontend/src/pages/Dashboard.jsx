@@ -18,6 +18,7 @@ export default function Dashboard() {
       repliesCount: 0,
       convertedCount: 0,
     },
+    weeklyOutreach: [],
     funnel: [],
     activities: [],
   });
@@ -61,7 +62,8 @@ export default function Dashboard() {
     fetchDashboardData(false);
   }, []);
 
-  const toggleActivities = () => {
+  const toggleActivities = (e) => {
+    e.preventDefault();
     const nextValue = !showAllActivities;
     setShowAllActivities(nextValue);
     fetchDashboardData(nextValue);
@@ -98,15 +100,17 @@ export default function Dashboard() {
     },
   ];
 
-  const weeklyOutreach = [
-    { day: 'Mon', sent: 48, replies: 10 },
-    { day: 'Tue', sent: 66, replies: 17 },
-    { day: 'Wed', sent: 52, replies: 14 },
-    { day: 'Thu', sent: 82, replies: 22 },
-    { day: 'Fri', sent: 68, replies: 18 },
-    { day: 'Sat', sent: 12, replies: 4 },
-    { day: 'Sun', sent: 8, replies: 2 },
-  ];
+  const weeklyOutreachData = data.weeklyOutreach && data.weeklyOutreach.length > 0
+    ? data.weeklyOutreach
+    : [
+        { day: 'Mon', sent: 0, replies: 0 },
+        { day: 'Tue', sent: 0, replies: 0 },
+        { day: 'Wed', sent: 0, replies: 0 },
+        { day: 'Thu', sent: 0, replies: 0 },
+        { day: 'Fri', sent: 0, replies: 0 },
+        { day: 'Sat', sent: 0, replies: 0 },
+        { day: 'Sun', sent: 0, replies: 0 },
+      ];
 
   const funnelColors = [
     'bg-blue-500',
@@ -131,17 +135,17 @@ export default function Dashboard() {
     const paddingY = 24;
 
     const maxValue = Math.max(
-      ...weeklyOutreach.flatMap((item) => [item.sent, item.replies]),
+      ...weeklyOutreachData.flatMap((item) => [item.sent, item.replies]),
       1
     );
 
     const makePoints = (key) =>
-      weeklyOutreach.map((item, index) => {
+      weeklyOutreachData.map((item, index) => {
         const usableWidth = width - paddingX * 2;
         const usableHeight = height - paddingY * 2;
 
         const x =
-          paddingX + (index / (weeklyOutreach.length - 1)) * usableWidth;
+          paddingX + (index / (weeklyOutreachData.length - 1)) * usableWidth;
 
         const y =
           height -
@@ -173,7 +177,7 @@ export default function Dashboard() {
       sentPolyline: toPolyline(sentPoints),
       repliesPolyline: toPolyline(repliesPoints),
     };
-  }, []);
+  }, [weeklyOutreachData]);
 
   const formatActivityDate = (value) => {
     if (!value) return '';
@@ -189,7 +193,7 @@ export default function Dashboard() {
     return date.toLocaleDateString();
   };
 
-  if (loading) {
+  if (loading && !data.metrics.totalLeads) {
     return (
       <div className="p-10 text-center text-sm text-slate-400 animate-fade-in">
         Loading dashboard...
@@ -488,7 +492,7 @@ export default function Dashboard() {
             )}
 
             <div className="grid grid-cols-7 text-xs text-slate-400 px-3">
-              {weeklyOutreach.map((item) => (
+              {weeklyOutreachData.map((item) => (
                 <span key={item.day} className="text-center">
                   {item.day}
                 </span>

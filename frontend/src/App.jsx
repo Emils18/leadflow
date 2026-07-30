@@ -40,6 +40,8 @@ import {
   Underline,
   AlignLeft,
   AlignJustify,
+  Download,
+  Key,
 } from 'lucide-react';
 
 const navigationItems = [
@@ -937,7 +939,7 @@ function DashboardShell() {
                     </div>
                   </div>
 
-                  <button
+                 <button
                     type="button"
                     onClick={() => {
                       setProfileModalOpen(true);
@@ -949,17 +951,19 @@ function DashboardShell() {
                     Manage Profile
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      openTab('settings');
-                      setProfileOpen(false);
-                    }}
-                    className="w-full px-4 py-3 flex items-center gap-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
-                  >
-                    <Settings size={16} />
-                    Account Settings
-                  </button>
+                  {isAdminUser(user) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        openTab('settings');
+                        setProfileOpen(false);
+                      }}
+                      className="w-full px-4 py-3 flex items-center gap-2 text-sm text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                      <Settings size={16} />
+                      Account Settings
+                    </button>
+                  )}
 
                   <button
                     type="button"
@@ -1683,8 +1687,9 @@ function TemplateModal({ template, onSave, onClose }) {
 
 
 
-function EmailHistoryPage({ history }) {
+function EmailHistoryPage({ history, showToast }) {
   const [dbHistory, setDbHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [date, setDate] = useState('');
   const [status, setStatus] = useState('All Statuses');
@@ -1692,12 +1697,11 @@ function EmailHistoryPage({ history }) {
   const [page, setPage] = useState(1);
 
   const fetchLogs = async () => {
+    setLoading(true);
     try {
       const token = localStorage.getItem('lf_token');
       const response = await fetch('/api/emails/logs', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        headers: { Authorization: `Bearer ${token}` },
       });
 
       if (response.ok) {
@@ -1706,6 +1710,8 @@ function EmailHistoryPage({ history }) {
       }
     } catch (err) {
       console.error('Failed to fetch email logs:', err);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -1713,13 +1719,35 @@ function EmailHistoryPage({ history }) {
     fetchLogs();
   }, []);
 
-  const combinedHistory = useMemo(() => {
-    const dbIds = new Set(dbHistory.map((item) => String(item.id)));
-    const filteredLocal = history.filter((item) => !dbIds.has(String(item.id)));
-    return [...dbHistory, ...filteredLocal];
-  }, [dbHistory, history]);
+  const handleExportCsv = () => {
+    if (!dbHistory.length) {
+      showToast?.('No email history available to export.', 'error');
+      return;
+    }
 
-  const filteredHistory = combinedHistory.filter((item) => {
+    const headers = ['Date & Time', 'Recipient', 'Email', 'Subject', 'Status'];
+    const rows = dbHistory.map((item) => [
+      `"${item.date || ''}"`,
+      `"${item.recipient || ''}"`,
+      `"${item.email || ''}"`,
+      `"${item.subject || ''}"`,
+      `"${item.status || ''}"`,
+    ]);
+
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `LeadFlow_Email_History_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    showToast?.('Email history exported successfully.');
+  };
+
+  const filteredHistory = dbHistory.filter((item) => {
     const searchValue = search.toLowerCase();
 
     const matchesSearch =
@@ -1738,73 +1766,66 @@ function EmailHistoryPage({ history }) {
 
   const pageSize = 6;
   const pageCount = Math.max(Math.ceil(filteredHistory.length / pageSize), 1);
-
   const visibleRows = filteredHistory.slice((page - 1) * pageSize, page * pageSize);
 
   return (
-    <div className="animate-fade-in">
-      <div className="flex flex-col lg:flex-row gap-3 mb-4">
-        <div className="relative">
-          <Search
-            size={16}
-            className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-          />
+    <div className="animate-fade-in space-y-4">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="relative w-full sm:w-auto">
+            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              placeholder="Search email history..."
+              className="w-full sm:w-[240px] pl-9 pr-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500"
+            />
+          </div>
 
-          <input
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search email history..."
-            className="w-full lg:w-[260px] pl-10 pr-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
-          />
+          <select
+            value={status}
+            onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+            className="w-full sm:w-[150px] px-3.5 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 bg-white"
+          >
+            <option>All Statuses</option>
+            <option>Sent</option>
+            <option>Delivered</option>
+            <option>Opened</option>
+            <option>Replied</option>
+            <option>Failed</option>
+          </select>
         </div>
 
-        <input
-          type="text"
-          value={date}
-          onChange={(e) => {
-            setDate(e.target.value);
-            setPage(1);
-          }}
-          placeholder="mm/dd/yyyy"
-          className="w-full lg:w-[180px] px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
-        />
-
-        <select
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setPage(1);
-          }}
-          className="w-full lg:w-[150px] px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
         >
-          <option>All Statuses</option>
-          <option>Sent</option>
-          <option>Delivered</option>
-          <option>Opened</option>
-          <option>Replied</option>
-          <option>Failed</option>
-          <option>Draft</option>
-        </select>
+          <Download size={15} /> Export CSV
+        </button>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden max-w-5xl hover-lift">
-        <div className="overflow-x-auto responsive-table">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden max-w-5xl">
+        <div className="overflow-x-auto w-full">
+          <table className="w-full text-sm text-left min-w-[650px]">
+            <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
               <tr>
                 <th className="px-5 py-3">Date & Time</th>
                 <th className="px-5 py-3">Recipient</th>
                 <th className="px-5 py-3">Subject</th>
                 <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">Actions</th>
+                <th className="px-5 py-3 text-right">Actions</th>
               </tr>
             </thead>
 
             <tbody>
-              {visibleRows.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan="5" className="px-5 py-10 text-center text-slate-400">
+                    Loading live email history...
+                  </td>
+                </tr>
+              ) : visibleRows.length === 0 ? (
                 <tr>
                   <td colSpan="5" className="px-5 py-10 text-center text-slate-400">
                     No email history found.
@@ -1817,53 +1838,21 @@ function EmailHistoryPage({ history }) {
                     className="group animate-row border-t border-slate-100 hover:bg-slate-50/80 transition-all duration-200"
                     style={{ animationDelay: `${index * 55}ms` }}
                   >
-                    <td className="px-5 py-4 text-slate-500 font-mono text-xs whitespace-nowrap">
-                      {item.date}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-full bg-cyan-600 text-white flex items-center justify-center text-xs font-bold">
-                          {(item.recipient || 'R')
-                            .split(' ')
-                            .map((part) => part.charAt(0))
-                            .join('')
-                            .slice(0, 2)
-                            .toUpperCase()}
-                        </div>
-
-                        <div>
-                          <p className="font-semibold text-slate-900">
-                            {item.recipient}
-                          </p>
-
-                          <p className="text-xs text-slate-400">{item.email}</p>
-                        </div>
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-4 text-slate-700 max-w-[280px] truncate">
-                      {item.subject}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span
-                        className={`px-2 py-1 rounded-md border text-xs font-medium ${statusBadgeClass(
-                          item.status
-                        )}`}
-                      >
+                    <td className="px-5 py-4 text-slate-500 font-mono text-xs whitespace-nowrap">{item.date}</td>
+                    <td className="px-5 py-4 font-semibold text-slate-900 whitespace-nowrap">{item.recipient} ({item.email})</td>
+                    <td className="px-5 py-4 text-slate-700 max-w-[280px] truncate">{item.subject}</td>
+                    <td className="px-5 py-4 whitespace-nowrap">
+                      <span className={`px-2.5 py-1 rounded-md border text-xs font-medium ${statusBadgeClass(item.status)}`}>
                         {item.status}
                       </span>
                     </td>
-
-                    <td className="px-5 py-4">
+                    <td className="px-5 py-4 whitespace-nowrap text-right">
                       <button
                         type="button"
                         onClick={() => setSelectedHistory(item)}
                         className="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 hover:bg-blue-50 transition-all duration-200"
                       >
-                        <Eye size={14} />
-                        View
+                        <Eye size={14} /> View
                       </button>
                     </td>
                   </tr>
@@ -1883,7 +1872,7 @@ function EmailHistoryPage({ history }) {
               type="button"
               disabled={page === 1}
               onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
-              className="px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 disabled:opacity-50 hover:bg-slate-50"
+              className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm text-slate-600 disabled:opacity-50 hover:bg-slate-50"
             >
               Previous
             </button>
@@ -1893,7 +1882,7 @@ function EmailHistoryPage({ history }) {
                 key={item}
                 type="button"
                 onClick={() => setPage(item)}
-                className={`h-9 w-9 rounded-lg text-sm font-semibold ${
+                className={`h-8 w-8 rounded-lg text-sm font-semibold ${
                   page === item
                     ? 'bg-blue-600 text-white'
                     : 'border border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -1907,7 +1896,7 @@ function EmailHistoryPage({ history }) {
               type="button"
               disabled={page >= pageCount}
               onClick={() => setPage((prev) => Math.min(prev + 1, pageCount))}
-              className="px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-600 disabled:opacity-50 hover:bg-slate-50"
+              className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm text-slate-600 disabled:opacity-50 hover:bg-slate-50"
             >
               Next
             </button>
@@ -1916,14 +1905,13 @@ function EmailHistoryPage({ history }) {
       </div>
 
       {selectedHistory && (
-        <EmailViewModal
-          item={selectedHistory}
-          onClose={() => setSelectedHistory(null)}
-        />
+        <EmailViewModal item={selectedHistory} onClose={() => setSelectedHistory(null)} />
       )}
     </div>
   );
 }
+
+
 
 
 function EmailViewModal({ item, onClose }) {
@@ -1987,26 +1975,26 @@ function DetailBlock({ label, value }) {
   );
 }
 
-function UsersRolesPage({ currentUser }) {
-  const [users, setUsers] = useState(fallbackUsers);
-  const [roles, setRoles] = useState(fallbackRoles);
-  const [loading, setLoading] = useState(false);
+
+
+
+
+function UsersRolesPage({ currentUser, showToast }) {
+  const [users, setUsers] = useState([]);
+  const [roles, setRoles] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState(null);
-  const [message, setMessage] = useState('');
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [selectedResetUser, setSelectedResetUser] = useState(null);
 
   const loadUsersAndRoles = async () => {
     setLoading(true);
-
     try {
       const [usersRes, rolesRes] = await Promise.all([
-        fetch('/api/users', {
-          headers: getAuthHeaders(),
-        }),
-        fetch('/api/users/roles', {
-          headers: getAuthHeaders(),
-        }),
+        fetch('/api/users', { headers: getAuthHeaders() }),
+        fetch('/api/users/roles', { headers: getAuthHeaders() }),
       ]);
 
       const usersData = await usersRes.json();
@@ -2015,7 +2003,6 @@ function UsersRolesPage({ currentUser }) {
       if (usersRes.ok && Array.isArray(usersData)) {
         setUsers(usersData);
       }
-
       if (rolesRes.ok && Array.isArray(rolesData)) {
         setRoles(rolesData);
       }
@@ -2048,23 +2035,15 @@ function UsersRolesPage({ currentUser }) {
     setModalOpen(true);
   };
 
+  const openResetPassword = (user) => {
+    setSelectedResetUser(user);
+    setResetModalOpen(true);
+  };
+
   const saveUser = async (payload) => {
-    setMessage('');
-
     if (editingUser) {
-      const updatedUser = {
-        ...editingUser,
-        ...payload,
-        id: editingUser.id,
-        role: getRoleById(roles, payload.role_id)?.role_name || editingUser.role,
-      };
-
-      setUsers((prev) =>
-        prev.map((item) => (item.id === editingUser.id ? updatedUser : item))
-      );
-
       try {
-        await fetch(`/api/users/${editingUser.id}`, {
+        const res = await fetch(`/api/users/${editingUser.id}`, {
           method: 'PATCH',
           headers: getAuthHeaders(),
           body: JSON.stringify({
@@ -2072,25 +2051,16 @@ function UsersRolesPage({ currentUser }) {
             status: payload.status,
           }),
         });
+        if (res.ok) {
+          showToast?.('User updated successfully.');
+          loadUsersAndRoles();
+        }
       } catch (err) {
         console.error(err);
       }
-
-      setMessage('User updated successfully.');
     } else {
-      const newItem = {
-        id: Date.now(),
-        ...payload,
-        name: `${payload.first_name} ${payload.last_name}`,
-        role: getRoleById(roles, payload.role_id)?.role_name || 'Staff',
-        avatar_initials: `${payload.first_name?.[0] || ''}${payload.last_name?.[0] || ''}`.toUpperCase(),
-        last_login_at: 'Never',
-      };
-
-      setUsers((prev) => [newItem, ...prev]);
-
       try {
-        await fetch('/api/users', {
+        const res = await fetch('/api/users', {
           method: 'POST',
           headers: getAuthHeaders(),
           body: JSON.stringify({
@@ -2098,11 +2068,13 @@ function UsersRolesPage({ currentUser }) {
             role_id: Number(payload.role_id),
           }),
         });
+        if (res.ok) {
+          showToast?.('User created successfully.');
+          loadUsersAndRoles();
+        }
       } catch (err) {
         console.error(err);
       }
-
-      setMessage('User created successfully.');
     }
 
     setModalOpen(false);
@@ -2113,25 +2085,16 @@ function UsersRolesPage({ currentUser }) {
     const nextStatus =
       String(user.status).toLowerCase() === 'active' ? 'inactive' : 'active';
 
-    setUsers((prev) =>
-      prev.map((item) =>
-        item.id === user.id
-          ? {
-              ...item,
-              status: nextStatus,
-            }
-          : item
-      )
-    );
-
     try {
-      await fetch(`/api/users/${user.id}`, {
+      const res = await fetch(`/api/users/${user.id}`, {
         method: 'PATCH',
         headers: getAuthHeaders(),
-        body: JSON.stringify({
-          status: nextStatus,
-        }),
+        body: JSON.stringify({ status: nextStatus }),
       });
+      if (res.ok) {
+        showToast?.(`User ${nextStatus === 'active' ? 'activated' : 'deactivated'} successfully.`);
+        loadUsersAndRoles();
+      }
     } catch (err) {
       console.error(err);
     }
@@ -2140,42 +2103,28 @@ function UsersRolesPage({ currentUser }) {
   const currentUserId = Number(currentUser?.id);
 
   return (
-    <div className="max-w-5xl">
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-5">
+    <div className="max-w-5xl animate-fade-in space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900">
-            Users & Roles
-          </h2>
-
-          <p className="text-sm text-slate-500 mt-1">
-            {users.length} members
-          </p>
+          <h2 className="text-2xl font-semibold text-slate-900">Users & Roles</h2>
+          <p className="text-sm text-slate-500 mt-1">{users.length} active team members</p>
         </div>
 
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all shadow-sm shadow-blue-600/20"
         >
-          <Plus size={16} />
-          Add User
+          <Plus size={16} /> Add User
         </button>
       </div>
 
-      {message && (
-        <div className="mb-4 px-4 py-3 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-lg text-sm flex items-center gap-2 animate-fade-in">
-          <CheckCircle2 size={16} />
-          {message}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <RoleSummaryCard
           title="Admin"
           description="Full system access — manage leads, emails, users, and settings."
           count={`${adminCount} user${adminCount === 1 ? '' : 's'}`}
         />
-
         <RoleSummaryCard
           title="Staff"
           description="Manage assigned leads and run email outreach campaigns."
@@ -2183,126 +2132,119 @@ function UsersRolesPage({ currentUser }) {
         />
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden hover-lift">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <div className="text-sm text-slate-500">
-            {loading ? 'Refreshing users...' : 'Team member access list'}
-          </div>
-
+          <span className="text-sm text-slate-500 font-medium">
+            {loading ? 'Refreshing team list...' : 'Team Member Access List'}
+          </span>
           <button
             type="button"
             onClick={loadUsersAndRoles}
             className="h-9 w-9 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 transition-all"
           >
-            <RefreshCcw size={16} />
+            <RefreshCcw size={15} />
           </button>
         </div>
 
-        <div className="overflow-x-auto responsive-table">
-          <table className="w-full text-sm text-left">
-            <thead className="bg-slate-50 text-slate-500 text-xs uppercase">
+        <div className="overflow-x-auto w-full">
+          <table className="w-full text-sm text-left min-w-[650px]">
+            <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
               <tr>
                 <th className="px-5 py-3">User</th>
                 <th className="px-5 py-3">Email</th>
                 <th className="px-5 py-3">Role</th>
                 <th className="px-5 py-3">Last Login</th>
                 <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3">Actions</th>
+                <th className="px-5 py-3 text-right">Actions</th>
               </tr>
             </thead>
 
             <tbody>
-              {users.map((user, index) => {
-                const name =
-                  user.name ||
-                  `${user.first_name || ''} ${user.last_name || ''}`.trim();
+              {loading ? (
+                <tr>
+                  <td colSpan="6" className="px-5 py-8 text-center text-slate-400">
+                    Loading user accounts...
+                  </td>
+                </tr>
+              ) : users.length === 0 ? (
+                <tr>
+                  <td colSpan="6" className="px-5 py-8 text-center text-slate-400">
+                    No user accounts found.
+                  </td>
+                </tr>
+              ) : (
+                users.map((user, index) => {
+                  const name =
+                    user.name ||
+                    `${user.first_name || ''} ${user.last_name || ''}`.trim();
+                  const role = getRoleName(roles, user);
+                  const isSelf = Number(user.id) === currentUserId;
+                  const active = String(user.status).toLowerCase() === 'active';
 
-                const role = getRoleName(roles, user);
-                const isSelf = Number(user.id) === currentUserId;
-                const active = String(user.status).toLowerCase() === 'active';
-
-                return (
-                  <tr
-                    key={user.id}
-                    className="group animate-row border-t border-slate-100 hover:bg-slate-50/80 transition-all duration-200"
-                    style={{ animationDelay: `${index * 55}ms` }}
-                  >
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="h-8 w-8 rounded-full bg-cyan-600 text-white flex items-center justify-center text-xs font-bold">
-                          {user.avatar_initials ||
-                            name
-                              .split(' ')
-                              .map((part) => part.charAt(0))
-                              .join('')
-                              .slice(0, 2)
-                              .toUpperCase()}
+                  return (
+                    <tr
+                      key={user.id}
+                      className="group animate-row border-t border-slate-100 hover:bg-slate-50/80 transition-all duration-200"
+                      style={{ animationDelay: `${index * 55}ms` }}
+                    >
+                      <td className="px-5 py-4 whitespace-nowrap">
+                        <div className="flex items-center gap-3">
+                          <div className="h-9 w-9 rounded-full bg-cyan-600 text-white flex items-center justify-center text-xs font-bold shrink-0">
+                            {user.avatar_initials || name.charAt(0).toUpperCase()}
+                          </div>
+                          <p className="font-semibold text-slate-900">{name}</p>
                         </div>
+                      </td>
 
-                        <p className="font-semibold text-slate-900 max-w-[120px]">
-                          {name}
-                        </p>
-                      </div>
-                    </td>
+                      <td className="px-5 py-4 text-slate-500 font-mono text-xs whitespace-nowrap">{user.email}</td>
 
-                    <td className="px-5 py-4 text-slate-500 font-mono text-xs">
-                      {user.email}
-                    </td>
+                      <td className="px-5 py-4 whitespace-nowrap">
+                        <span className={`px-2.5 py-1 rounded-md border text-xs font-medium ${role.toLowerCase() === 'admin' ? 'bg-violet-50 text-violet-700 border-violet-200' : 'bg-blue-50 text-blue-700 border-blue-200'}`}>
+                          {role}
+                        </span>
+                      </td>
 
-                    <td className="px-5 py-4">
-                      <span
-                        className={`px-2 py-1 rounded-md border text-xs font-medium ${
-                          role.toLowerCase() === 'admin'
-                            ? 'bg-violet-50 text-violet-700 border-violet-200'
-                            : 'bg-blue-50 text-blue-700 border-blue-200'
-                        }`}
-                      >
-                        {role}
-                      </span>
-                    </td>
+                      <td className="px-5 py-4 text-slate-500 text-xs whitespace-nowrap">{formatLastLogin(user.last_login_at)}</td>
 
-                    <td className="px-5 py-4 text-slate-500 text-xs whitespace-nowrap">
-                      {formatLastLogin(user.last_login_at)}
-                    </td>
+                      <td className="px-5 py-4 whitespace-nowrap">
+                        <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${active ? 'text-emerald-600' : 'text-slate-400'}`}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                          {active ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
 
-                    <td className="px-5 py-4">
-                      <span
-                        className={`inline-flex items-center gap-2 text-sm font-semibold ${
-                          active ? 'text-emerald-600' : 'text-slate-400'
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            active ? 'bg-emerald-500' : 'bg-slate-300'
-                          }`}
-                        />
-                        {active ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
+                      <td className="px-5 py-4 whitespace-nowrap text-right">
+                        <div className="inline-flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                          <button
+                            type="button"
+                            onClick={() => openEdit(user)}
+                            className="px-2.5 py-1 rounded-md border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-colors"
+                          >
+                            Edit
+                          </button>
 
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all duration-200">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(user)}
-                          className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-all"
-                        >
-                          Edit
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => openResetPassword(user)}
+                            className="px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50/50 text-xs font-medium text-blue-700 hover:bg-blue-100 transition-colors"
+                          >
+                            Reset Pass
+                          </button>
 
-                        <button
-                          type="button"
-                          disabled={isSelf}
-                          onClick={() => deactivateUser(user)}
-                          className="px-3 py-1.5 rounded-lg border border-red-200 text-xs text-red-500 hover:bg-red-50 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
-                        >
-                          {active ? 'Deactivate' : 'Activate'}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                          <button
+                            type="button"
+                            disabled={isSelf}
+                            onClick={() => deactivateUser(user)}
+                            className="px-2.5 py-1 rounded-md border border-red-200 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-40 transition-colors"
+                          >
+                            {active ? 'Deactivate' : 'Activate'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
@@ -2319,9 +2261,27 @@ function UsersRolesPage({ currentUser }) {
           }}
         />
       )}
+
+      {resetModalOpen && (
+        <ResetPasswordModal
+          user={selectedResetUser}
+          showToast={showToast}
+          onClose={() => {
+            setResetModalOpen(false);
+            setSelectedResetUser(null);
+          }}
+        />
+      )}
     </div>
   );
 }
+
+
+
+
+
+
+
 
 function RoleSummaryCard({ title, description, count }) {
   return (
@@ -2475,10 +2435,89 @@ function UserModal({ user, roles, onSave, onClose }) {
 
 
 
+function ResetPasswordModal({ user, showToast, onClose }) {
+  const [newPassword, setNewPassword] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const handleReset = async () => {
+    if (!newPassword.trim()) return;
+    setSaving(true);
+
+    try {
+      const res = await fetch(`/api/users/${user.id}/reset-password`, {
+        method: 'PATCH',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ new_password: newPassword }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        showToast?.(`Password reset successfully for ${user?.name || 'user'}.`);
+        onClose();
+      } else {
+        showToast?.(data.error || 'Failed to reset password.', 'error');
+      }
+    } catch (err) {
+      console.error(err);
+      showToast?.('Server error resetting password.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const modalContent = (
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-900/35 backdrop-blur-[1px]" onClick={onClose} />
+
+      <div className="relative w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden animate-pop">
+        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <h3 className="text-lg font-semibold text-slate-900">Reset Password</h3>
+          <button type="button" onClick={onClose} className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-4">
+          <p className="text-sm text-slate-600">
+            Set a new temporary password for <span className="font-semibold text-slate-900">{user?.name}</span> ({user?.email}).
+          </p>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">New Password</label>
+            <input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Enter new password..."
+              className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <button type="button" onClick={onClose} className="px-4 py-2.5 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              Cancel
+            </button>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleReset}
+              className="px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
+            >
+              {saving ? 'Saving...' : 'Reset Password'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return ReactDOM.createPortal(modalContent, document.body);
+}
 
 
-
-function SettingsPage({ user, roleName }) {
+function SettingsPage({ user, roleName, showToast }) {
   const [accountSettings, setAccountSettings] = useState({
     companyName: 'LeadFlow Inc.',
     adminEmail: user?.email || 'alex@leadflow.io',
@@ -2486,36 +2525,137 @@ function SettingsPage({ user, roleName }) {
   });
 
   const [emailSettings, setEmailSettings] = useState({
-  smtpHost: 'smtp.gmail.com',
-  smtpPort: '587',
-  fromName: 'LeadFlow CRM',
-  senderEmail: '',
-});
+    smtpHost: 'smtp-relay.brevo.com',
+    smtpPort: '2525',
+    encryption: 'TLS',
+    smtpUsername: '',
+    smtpPassword: '',
+    senderEmail: user?.email || 'act.cminguito@gmail.com',
+    fromName: 'Cube Tech Innovations',
+  });
 
   const [saved, setSaved] = useState('');
+  const [error, setError] = useState('');
+  const [savingSmtp, setSavingSmtp] = useState(false);
+  const [testingSmtp, setTestingSmtp] = useState(false);
+
+  useEffect(() => {
+    const fetchSmtpSettings = async () => {
+      try {
+        const token = localStorage.getItem('lf_token');
+        const res = await fetch('/api/emails/settings', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.smtpHost) {
+            setEmailSettings((prev) => ({
+              ...prev,
+              ...data,
+            }));
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load SMTP settings:', err);
+      }
+    };
+
+    fetchSmtpSettings();
+  }, []);
 
   const updateAccountSetting = (key, value) => {
-    setAccountSettings((prev) => ({
-      ...prev,
-      [key]: value,
-    }));
+    setAccountSettings((prev) => ({ ...prev, [key]: value }));
     setSaved('');
+    setError('');
   };
 
   const updateEmailSetting = (key, value) => {
-    setEmailSettings((prev) => ({
-      ...prev,
-      [key]: value,
-    }));
+    setEmailSettings((prev) => ({ ...prev, [key]: value }));
     setSaved('');
+    setError('');
+  };
+
+  const handleSaveSmtp = async () => {
+    setSavingSmtp(true);
+    setSaved('');
+    setError('');
+
+    try {
+      const token = localStorage.getItem('lf_token');
+      const res = await fetch('/api/emails/settings', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(emailSettings),
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        setSaved(data.message || 'Email configuration saved successfully.');
+        showToast?.('Email configuration saved successfully.');
+      } else {
+        setError(data.error || 'Failed to save email configuration.');
+      }
+    } catch (err) {
+      console.error(err);
+      setError('Server connection error saving settings.');
+    } finally {
+      setSavingSmtp(false);
+    }
+  };
+
+  const handleTestConnection = async () => {
+    setTestingSmtp(true);
+    setSaved('');
+    setError('');
+
+    try {
+      const token = localStorage.getItem('lf_token');
+      const res = await fetch('/api/emails/test-connection', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          ...emailSettings,
+          testRecipient: user?.email || accountSettings.adminEmail,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        setSaved(data.message || 'SMTP Connection test successful!');
+        showToast?.('SMTP Connection test successful!');
+      } else {
+        setError(data.error || 'SMTP Connection test failed.');
+      }
+    } catch (err) {
+      console.error(err);
+      setError('Failed to execute SMTP test connection.');
+    } finally {
+      setTestingSmtp(false);
+    }
   };
 
   return (
     <div className="space-y-5 max-w-3xl">
       {saved && (
-        <div className="px-4 py-3 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-lg text-sm flex items-center gap-2">
+        <div className="px-4 py-3 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-lg text-sm flex items-center gap-2 animate-fade-in">
           <CheckCircle2 size={16} />
           {saved}
+        </div>
+      )}
+
+      {error && (
+        <div className="px-4 py-3 bg-red-50 border border-red-100 text-red-700 rounded-lg text-sm flex items-center gap-2 animate-fade-in">
+          <AlertCircle size={16} />
+          {error}
         </div>
       )}
 
@@ -2550,7 +2690,7 @@ function SettingsPage({ user, roleName }) {
 
           <button
             type="button"
-            onClick={() => setSaved('Account settings saved.')}
+            onClick={() => { setSaved('Account settings saved.'); showToast?.('Account settings saved.'); }}
             className="px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition-all"
           >
             Save Changes
@@ -2562,39 +2702,100 @@ function SettingsPage({ user, roleName }) {
         <h2 className="text-lg font-semibold text-slate-900">Email Configuration</h2>
 
         <div className="mt-5 space-y-4">
-          <SettingsInput
-            label="SMTP Host"
-            value={emailSettings.smtpHost}
-            onChange={(value) => updateEmailSetting('smtpHost', value)}
-          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <SettingsInput
+              label="SMTP Host"
+              value={emailSettings.smtpHost}
+              onChange={(value) => updateEmailSetting('smtpHost', value)}
+            />
 
-          <SettingsInput
-            label="SMTP Port"
-            value={emailSettings.smtpPort}
-            onChange={(value) => updateEmailSetting('smtpPort', value)}
-          />
+            <SettingsInput
+              label="SMTP Port"
+              value={emailSettings.smtpPort}
+              onChange={(value) => updateEmailSetting('smtpPort', value)}
+            />
+          </div>
 
-         <SettingsInput
+          <div>
+            <label className="block text-sm font-medium text-slate-700 mb-1">
+              Encryption
+            </label>
+            <select
+              value={emailSettings.encryption}
+              onChange={(e) => updateEmailSetting('encryption', e.target.value)}
+              className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
+            >
+              <option value="TLS">TLS</option>
+              <option value="SSL">SSL</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <SettingsInput
+              label="SMTP Username"
+              value={emailSettings.smtpUsername}
+              onChange={(value) => updateEmailSetting('smtpUsername', value)}
+            />
+
+            <SettingsInput
+              label="SMTP Password"
+              type="password"
+              value={emailSettings.smtpPassword}
+              onChange={(value) => updateEmailSetting('smtpPassword', value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <SettingsInput
+              label="Sender Name"
+              value={emailSettings.fromName}
+              onChange={(value) => updateEmailSetting('fromName', value)}
+            />
+
+            <SettingsInput
               label="Sender Email"
               type="email"
               value={emailSettings.senderEmail}
-              onChange={(value) =>
-                updateEmailSetting('senderEmail', value)
-              }
+              onChange={(value) => updateEmailSetting('senderEmail', value)}
             />
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setSaved('Email configuration saved.')}
-            className="px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition-all"
-          >
-            Save Changes
-          </button>
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <button
+              type="button"
+              disabled={savingSmtp || testingSmtp}
+              onClick={handleSaveSmtp}
+              className="px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition-all disabled:opacity-50"
+            >
+              {savingSmtp ? 'Saving...' : 'Save Changes'}
+            </button>
+
+            <button
+              type="button"
+              disabled={savingSmtp || testingSmtp}
+              onClick={handleTestConnection}
+              className="px-5 py-2.5 bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-200 transition-all disabled:opacity-50"
+            >
+              {testingSmtp ? 'Testing Connection...' : 'Test Connection / Send Test Email'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
   );
 }
+
+
+
+
+
+
+
+
+
+
+
+
 
 function SettingsInput({
   label,
@@ -2724,6 +2925,32 @@ function ProfileModal({ user, displayName, userInitials, roleName, onClose }) {
     </div>
   );
 }
+
+
+
+
+function Toast({ message, type = 'success', onClose }) {
+  if (!message) return null;
+
+  return ReactDOM.createPortal(
+    <div className="fixed bottom-5 right-5 z-[99999] flex items-center gap-3 px-4 py-3 bg-slate-900 text-white rounded-xl shadow-xl animate-pop">
+      {type === 'success' ? (
+        <CheckCircle2 size={18} className="text-emerald-400 shrink-0" />
+      ) : (
+        <AlertCircle size={18} className="text-red-400 shrink-0" />
+      )}
+      <p className="text-sm font-medium">{message}</p>
+      <button type="button" onClick={onClose} className="ml-2 text-slate-400 hover:text-white">
+        <X size={16} />
+      </button>
+    </div>,
+    document.body
+  );
+}
+
+
+
+
 
 function AppContent() {
   const { user, loading } = useAuth();

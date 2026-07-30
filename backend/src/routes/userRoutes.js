@@ -4,6 +4,7 @@ import {
   getRoles,
   getUsers,
   updateUser,
+  resetPassword,
 } from '../controllers/userController.js';
 import { requireAuth, requirePermission } from '../middleware/auth.js';
 
@@ -15,5 +16,6 @@ router.get('/', requireAuth, requirePermission('can_manage_users'), getUsers);
 router.get('/roles', requireAuth, requirePermission('can_manage_users'), getRoles);
 router.post('/', requireAuth, requirePermission('can_manage_users'), createUser);
 router.patch('/:id', requireAuth, requirePermission('can_manage_users'), updateUser);
+router.patch('/:id/reset-password', requireAuth, requirePermission('can_manage_users'), resetPassword);
 
 export default router;

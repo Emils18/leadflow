@@ -35,3 +35,39 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
 
   return await transporter.sendMail(mailOptions);
 }
+
+export async function testSmtpConnection({ host, port, encryption, username, password, fromEmail, fromName, testRecipient }) {
+  const smtpHost = host || process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com';
+  const smtpPort = Number(port) || Number(process.env.CUBETECH_SMTP_PORT) || 2525;
+  const smtpUser = username || process.env.CUBETECH_SMTP_USER;
+  const smtpPass = password || process.env.CUBETECH_SMTP_PASS;
+  const isSecure = encryption === 'SSL' || smtpPort === 465;
+
+  const transporter = nodemailer.createTransport({
+    host: smtpHost,
+    port: smtpPort,
+    secure: isSecure,
+    auth: {
+      user: smtpUser,
+      pass: smtpPass,
+    },
+  });
+
+  // Verify SMTP server credentials & connection
+  await transporter.verify();
+
+  if (testRecipient) {
+    const senderName = fromName || process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
+    const senderAddress = process.env.CUBETECH_SMTP_FROM || 'act.cminguito@gmail.com';
+
+    await transporter.sendMail({
+      from: `"${senderName}" <${senderAddress}>`,
+      to: testRecipient,
+      subject: 'LeadFlow CRM — SMTP Connection Test Successful',
+      text: 'This is an automated test email confirming that your SMTP connection settings are valid.',
+      html: '<p>This is an automated test email confirming that your <strong>SMTP connection settings</strong> are valid and operational.</p>',
+    });
+  }
+
+  return true;
+}
