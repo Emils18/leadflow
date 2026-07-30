@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import ReactDOM from 'react-dom';
 import { useAuth } from '../context/AuthContext';
 import {
   Mail,
@@ -7,6 +8,9 @@ import {
   TrendingUp,
   BarChart3,
   CheckCircle2,
+  X,
+  Key,
+  AlertCircle,
 } from 'lucide-react';
 
 export default function Login() {
@@ -17,6 +21,8 @@ export default function Login() {
   const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const [forgotModalOpen, setForgotModalOpen] = useState(false);
 
   const [emailFocused, setEmailFocused] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
@@ -33,7 +39,7 @@ export default function Login() {
     setLoading(true);
 
     try {
-      await login(email, password);
+      await login(email, password, rememberMe);
     } catch (err) {
       setError(err.message || 'Invalid email or password.');
     } finally {
@@ -59,7 +65,6 @@ export default function Login() {
         <div className="absolute bottom-16 right-16 w-72 h-72 bg-white/10 backdrop-blur-xl rounded-full border border-white/20" />
         <div className="absolute top-[35%] right-[10%] w-32 h-32 bg-white/5 backdrop-blur-md rounded-full border border-white/10" />
 
-        {/* Allowed purple accent from Figma */}
         <div className="absolute bottom-[-12%] right-[-10%] w-[360px] h-[360px] bg-purple-500/30 rounded-full blur-3xl" />
 
         <div className="relative w-full max-w-[460px] z-10">
@@ -70,64 +75,43 @@ export default function Login() {
               </div>
 
               <div>
-                <h2 className="text-xl font-black tracking-tight">
-                  LeadFlow CRM
-                </h2>
-                <p className="text-xs text-blue-100">
-                  Outreach performance workspace
-                </p>
+                <h2 className="text-xl font-black tracking-tight">LeadFlow CRM</h2>
+                <p className="text-xs text-blue-100">Outreach performance workspace</p>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-5 mb-8">
               <div className="bg-white/10 border border-white/20 rounded-2xl p-5">
-                <p className="text-xs font-bold tracking-widest text-blue-100">
-                  TOTAL LEADS
-                </p>
+                <p className="text-xs font-bold tracking-widest text-blue-100">TOTAL LEADS</p>
                 <h3 className="text-4xl font-black mt-2">2,847</h3>
-                <p className="text-emerald-300 text-sm mt-1">
-                  +12% this month
-                </p>
+                <p className="text-emerald-300 text-sm mt-1">+12% this month</p>
               </div>
 
               <div className="bg-white/10 border border-white/20 rounded-2xl p-5">
-                <p className="text-xs font-bold tracking-widest text-blue-100">
-                  CONVERTED
-                </p>
+                <p className="text-xs font-bold tracking-widest text-blue-100">CONVERTED</p>
                 <h3 className="text-4xl font-black mt-2">324</h3>
-                <p className="text-emerald-300 text-sm mt-1">
-                  +8% this month
-                </p>
+                <p className="text-emerald-300 text-sm mt-1">+8% this month</p>
               </div>
             </div>
 
             <div className="bg-white/10 border border-white/20 rounded-2xl p-6">
               <div className="flex items-center gap-2 mb-6">
                 <BarChart3 size={18} />
-                <p className="text-xs font-bold tracking-widest text-blue-100">
-                  WEEKLY OUTREACH
-                </p>
+                <p className="text-xs font-bold tracking-widest text-blue-100">WEEKLY OUTREACH</p>
               </div>
 
               <div className="h-44 flex items-end gap-5">
                 {barData.map((item, index) => (
-                  <div
-                    key={item.day}
-                    className="flex-1 h-full flex flex-col justify-end items-center gap-3"
-                  >
+                  <div key={item.day} className="flex-1 h-full flex flex-col justify-end items-center gap-3">
                     <div
-                      className={`w-full rounded-t-2xl transition-all duration-700 ${
-                        index === 3 ? 'bg-white' : 'bg-white/45'
-                      }`}
+                      className={`w-full rounded-t-2xl transition-all duration-700 ${index === 3 ? 'bg-white' : 'bg-white/45'}`}
                       style={{
                         height: drawBars ? `${item.value}%` : '0%',
                         transitionDelay: `${index * 70}ms`,
                       }}
                     />
 
-                    <span className="text-[10px] text-blue-100 font-semibold uppercase">
-                      {item.day}
-                    </span>
+                    <span className="text-[10px] text-blue-100 font-semibold uppercase">{item.day}</span>
                   </div>
                 ))}
               </div>
@@ -139,10 +123,7 @@ export default function Login() {
                 'James Okafor — Demo Scheduled',
                 'Priya Sharma — Replied',
               ].map((item) => (
-                <div
-                  key={item}
-                  className="flex items-center gap-3 bg-white/5 border border-white/10 rounded-2xl py-3 px-5 text-sm"
-                >
+                <div key={item} className="flex items-center gap-3 bg-white/5 border border-white/10 rounded-2xl py-3 px-5 text-sm">
                   <span className="relative flex h-2.5 w-2.5">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
@@ -157,9 +138,7 @@ export default function Login() {
           <p className="text-center text-white/90 text-sm font-medium mt-8">
             Turn prospects into revenue.
             <br />
-            <span className="text-blue-100 text-xs">
-              The CRM built for modern outreach teams.
-            </span>
+            <span className="text-blue-100 text-xs">The CRM built for modern outreach teams.</span>
           </p>
         </div>
       </div>
@@ -172,22 +151,17 @@ export default function Login() {
               <TrendingUp size={24} />
             </div>
 
-            <span className="font-black text-3xl tracking-tight text-slate-900">
-              LeadFlow
-            </span>
+            <span className="font-black text-3xl tracking-tight text-slate-900">LeadFlow</span>
           </div>
 
-          <h1 className="text-4xl font-black tracking-tight text-slate-900">
-            Welcome back
-          </h1>
+          <h1 className="text-4xl font-black tracking-tight text-slate-900">Welcome back</h1>
 
-          <p className="text-slate-500 mt-2">
-            Sign in to continue managing your pipeline.
-          </p>
+          <p className="text-slate-500 mt-2">Sign in to continue managing your pipeline.</p>
 
           {error && (
-            <div className="mt-6 p-4 bg-red-50 border border-red-100 rounded-xl text-red-700 text-sm">
-              {error}
+            <div className="mt-6 p-4 bg-red-50 border border-red-100 rounded-xl text-red-700 text-sm flex items-center gap-2">
+              <AlertCircle size={18} className="shrink-0" />
+              <span>{error}</span>
             </div>
           )}
 
@@ -250,13 +224,14 @@ export default function Login() {
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="h-4 w-4 accent-blue-600"
+                  className="h-4 w-4 accent-blue-600 rounded"
                 />
                 Remember me
               </label>
 
               <button
                 type="button"
+                onClick={() => setForgotModalOpen(true)}
                 className="text-blue-600 hover:text-blue-700 font-medium"
               >
                 Forgot password?
@@ -284,12 +259,225 @@ export default function Login() {
 
           <div className="mt-8 text-xs text-slate-400">
             Demo account:
-            <span className="ml-1 font-semibold text-slate-500">
-              emelio@cubetech.com / admin123
-            </span>
+            <span className="ml-1 font-semibold text-slate-500">emelio@cubetech.com / admin123</span>
           </div>
         </div>
       </div>
+
+      {forgotModalOpen && (
+        <ForgotPasswordModal onClose={() => setForgotModalOpen(false)} />
+      )}
     </div>
   );
+}
+
+function ForgotPasswordModal({ onClose }) {
+  const [step, setStep] = useState(1);
+  const [email, setEmail] = useState('');
+  const [userId, setUserId] = useState(null);
+  const [resetCode, setResetCode] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const handleRequestCode = async (e) => {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+
+    if (!email.trim()) return;
+
+    setLoading(true);
+
+    try {
+      const res = await fetch('/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        setMessage(data.message || 'Reset code sent to your email.');
+        if (data.userId) {
+          setUserId(data.userId);
+          setStep(2);
+        }
+      } else {
+        setError(data.error || 'Failed to request reset code.');
+      }
+    } catch (err) {
+      console.error(err);
+      setError('Failed to connect to authentication server.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    setError('');
+    setMessage('');
+
+    if (!resetCode.trim() || !newPassword.trim()) {
+      setError('Both reset code and new password are required.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId,
+          resetToken: resetCode.trim(),
+          new_password: newPassword.trim(),
+        }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        setMessage('Password reset successful! You can now log in.');
+        setTimeout(() => onClose(), 2500);
+      } else {
+        setError(data.error || 'Failed to reset password.');
+      }
+    } catch (err) {
+      console.error(err);
+      setError('Server connection error resetting password.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const modalContent = (
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]" onClick={onClose} />
+
+      <div className="relative w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden animate-pop z-10 p-6">
+        <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <Key size={20} className="text-blue-600" />
+            <h3 className="text-lg font-bold text-slate-900">Forgot Password</h3>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        {message && (
+          <div className="mt-4 p-3 bg-emerald-50 border border-emerald-100 rounded-xl text-emerald-700 text-xs flex items-center gap-2">
+            <CheckCircle2 size={16} className="shrink-0" />
+            <span>{message}</span>
+          </div>
+        )}
+
+        {error && (
+          <div className="mt-4 p-3 bg-red-50 border border-red-100 rounded-xl text-red-700 text-xs flex items-center gap-2">
+            <AlertCircle size={16} className="shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {step === 1 ? (
+          <form onSubmit={handleRequestCode} className="mt-5 space-y-4">
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Enter your account email. We will send a secure password reset code to your inbox via SMTP.
+            </p>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                Email Address
+              </label>
+
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@company.com"
+                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs uppercase tracking-wider shadow-md shadow-blue-600/20 disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {loading ? <Loader2 size={16} className="animate-spin" /> : 'Send Reset Code'}
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleResetPassword} className="mt-5 space-y-4">
+            <p className="text-xs text-slate-500 leading-relaxed">
+              Check your email inbox for the reset code and enter your new password below.
+            </p>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                Reset Code
+              </label>
+
+              <textarea
+                rows={2}
+                required
+                value={resetCode}
+                onChange={(e) => setResetCode(e.target.value)}
+                placeholder="Paste code from email..."
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono outline-none focus:border-blue-600 resize-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5">
+                New Password
+              </label>
+
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="At least 6 characters"
+                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-500/10"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setStep(1)}
+                className="w-1/3 py-3 border border-slate-200 text-slate-600 font-semibold rounded-xl text-xs"
+              >
+                Back
+              </button>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-2/3 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs uppercase tracking-wider shadow-md shadow-blue-600/20 disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {loading ? <Loader2 size={16} className="animate-spin" /> : 'Update Password'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+
+  return ReactDOM.createPortal(modalContent, document.body);
 }

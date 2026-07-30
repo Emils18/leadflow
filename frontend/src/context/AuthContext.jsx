@@ -9,13 +9,17 @@ export const AuthProvider = ({ children }) => {
 
   const logout = () => {
     localStorage.removeItem('lf_token');
+    localStorage.removeItem('lf_remember');
+    sessionStorage.removeItem('lf_token');
     setToken(null);
     setUser(null);
   };
 
   useEffect(() => {
     const checkSession = async () => {
-      if (!token) {
+      const activeToken = localStorage.getItem('lf_token') || sessionStorage.getItem('lf_token');
+
+      if (!activeToken) {
         setLoading(false);
         return;
       }
@@ -23,7 +27,7 @@ export const AuthProvider = ({ children }) => {
       try {
         const response = await fetch('/api/auth/session', {
           headers: {
-            Authorization: `Bearer ${token}`,
+            Authorization: `Bearer ${activeToken}`,
           },
         });
 
@@ -34,6 +38,7 @@ export const AuthProvider = ({ children }) => {
         }
 
         setUser(data.user);
+        setToken(activeToken);
       } catch (err) {
         console.error('Session validation error:', err);
         logout();
@@ -43,13 +48,13 @@ export const AuthProvider = ({ children }) => {
     };
 
     checkSession();
-  }, [token]);
+  }, []);
 
-  const login = async (email, password) => {
+  const login = async (email, password, rememberMe = false) => {
     const response = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, rememberMe }),
     });
 
     const data = await response.json();
@@ -59,6 +64,14 @@ export const AuthProvider = ({ children }) => {
     }
 
     localStorage.setItem('lf_token', data.token);
+    sessionStorage.setItem('lf_token', data.token);
+
+    if (rememberMe) {
+      localStorage.setItem('lf_remember', 'true');
+    } else {
+      localStorage.removeItem('lf_remember');
+    }
+
     setToken(data.token);
     setUser(data.user);
 
