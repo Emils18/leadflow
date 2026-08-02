@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
 import { FolderPlus, Info, X } from 'lucide-react';
+import Select from './Select';
+import DatePicker from './DatePicker';
 
 const countries = [
   'United States',
@@ -378,8 +380,7 @@ export default function AddLeadModal({
     setError('');
   };
 
-  const handleCountryChange = (event) => {
-    const selectedCountry = event.target.value;
+  const handleCountryChange = (selectedCountry) => {
     const nextPrefix =
       COUNTRY_PHONE_PREFIX[selectedCountry] || '';
 
@@ -407,9 +408,7 @@ export default function AddLeadModal({
     setError('');
   };
 
-  const handleStatusChange = (event) => {
-    const selectedStatusId = event.target.value;
-
+  const handleStatusChange = (selectedStatusId) => {
     const nextStatus = vars.statuses.find(
       (status) =>
         String(status.id) ===
@@ -607,32 +606,19 @@ export default function AddLeadModal({
                     Industry / Business Type
                   </FieldLabel>
 
-                  <select
-                    required
-                    className={inputClass}
+                  <Select
                     value={form.business_type}
-                    onChange={(event) =>
-                      updateField(
-                        'business_type',
-                        event.target.value
-                      )
+                    onChange={(value) =>
+                      updateField('business_type', value)
                     }
-                  >
-                    <option value="">
-                      Select industry / business type
-                    </option>
-
-                    {vars.business_types.map(
-                      (businessType) => (
-                        <option
-                          key={businessType}
-                          value={businessType}
-                        >
-                          {businessType}
-                        </option>
-                      )
+                    placeholder="Select industry / business type"
+                    options={vars.business_types.map(
+                      (businessType) => ({
+                        value: businessType,
+                        label: businessType,
+                      })
                     )}
-                  </select>
+                  />
                 </div>
 
                 <div>
@@ -640,29 +626,20 @@ export default function AddLeadModal({
                     Lead Source
                   </FieldLabel>
 
-                  <select
-                    className={inputClass}
+                  <Select
                     value={form.source_id}
-                    onChange={(event) =>
-                      updateField(
-                        'source_id',
-                        event.target.value
-                      )
+                    onChange={(value) =>
+                      updateField('source_id', value)
                     }
-                  >
-                    <option value="">
-                      Select lead source
-                    </option>
-
-                    {vars.sources.map((source) => (
-                      <option
-                        key={source.id}
-                        value={source.id}
-                      >
-                        {source.source_name}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="Select lead source"
+                    options={[
+                      { value: '', label: 'Select lead source' },
+                      ...vars.sources.map((source) => ({
+                        value: source.id,
+                        label: source.source_name,
+                      })),
+                    ]}
+                  />
                 </div>
 
                 <div>
@@ -670,27 +647,18 @@ export default function AddLeadModal({
                     Interest Level
                   </FieldLabel>
 
-                  <select
-                    className={inputClass}
+                  <Select
                     value={form.interest_level}
-                    onChange={(event) =>
-                      updateField(
-                        'interest_level',
-                        event.target.value
-                      )
+                    onChange={(value) =>
+                      updateField('interest_level', value)
                     }
-                  >
-                    {vars.interest_levels.map(
-                      (level) => (
-                        <option
-                          key={level.value}
-                          value={level.value}
-                        >
-                          {level.label}
-                        </option>
-                      )
+                    options={vars.interest_levels.map(
+                      (level) => ({
+                        value: level.value,
+                        label: level.label,
+                      })
                     )}
-                  </select>
+                  />
 
                   <p className="mt-1 text-[11px] sm:text-xs leading-4 text-slate-400">
                     Cold — little/no response, Warm —
@@ -705,24 +673,18 @@ export default function AddLeadModal({
                     Lead Status
                   </FieldLabel>
 
-                  <select
-                    className={inputClass}
+                  <Select
                     value={form.status_id}
                     onChange={handleStatusChange}
-                  >
-                    <option value="">
-                      Select lead status
-                    </option>
-
-                    {vars.statuses.map((status) => (
-                      <option
-                        key={status.id}
-                        value={status.id}
-                      >
-                        {status.status_name}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="Select lead status"
+                    options={[
+                      { value: '', label: 'Select lead status' },
+                      ...vars.statuses.map((status) => ({
+                        value: status.id,
+                        label: status.status_name,
+                      })),
+                    ]}
+                  />
 
                   {isConvertedStatus && (
                     <div className="mt-3">
@@ -730,32 +692,22 @@ export default function AddLeadModal({
                         Converted Product
                       </FieldLabel>
 
-                      <select
-                        required
-                        className={inputClass}
+                      <Select
                         value={form.converted_product}
-                        onChange={(event) =>
+                        onChange={(value) =>
                           updateField(
                             'converted_product',
-                            event.target.value
+                            value
                           )
                         }
-                      >
-                        <option value="">
-                          Select converted product
-                        </option>
-
-                        {vars.converted_products.map(
-                          (product) => (
-                            <option
-                              key={product}
-                              value={product}
-                            >
-                              {product}
-                            </option>
-                          )
+                        placeholder="Select converted product"
+                        options={vars.converted_products.map(
+                          (product) => ({
+                            value: product,
+                            label: product,
+                          })
                         )}
-                      </select>
+                      />
 
                       <p className="mt-1 text-[11px] sm:text-xs text-slate-400">
                         Options: SnapServe Lite,
@@ -1021,21 +973,14 @@ export default function AddLeadModal({
                     Country
                   </FieldLabel>
 
-                  <select
-                    required
-                    className={inputClass}
+                  <Select
                     value={form.country}
                     onChange={handleCountryChange}
-                  >
-                    {countries.map((country) => (
-                      <option
-                        key={country}
-                        value={country}
-                      >
-                        {country}
-                      </option>
-                    ))}
-                  </select>
+                    options={countries.map((country) => ({
+                      value: country,
+                      label: country,
+                    }))}
+                  />
                 </div>
               </div>
             </section>
@@ -1052,30 +997,20 @@ export default function AddLeadModal({
                     Assigned To / Lead Owner
                   </FieldLabel>
 
-                  <select
-                    className={inputClass}
+                  <Select
                     value={form.assigned_user_id}
-                    onChange={(event) =>
-                      updateField(
-                        'assigned_user_id',
-                        event.target.value
-                      )
+                    onChange={(value) =>
+                      updateField('assigned_user_id', value)
                     }
-                  >
-                    <option value="">
-                      Select owner
-                    </option>
-
-                    {vars.staff.map((staff) => (
-                      <option
-                        key={staff.id}
-                        value={staff.id}
-                      >
-                        {staff.first_name}{' '}
-                        {staff.last_name}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="Select owner"
+                    options={[
+                      { value: '', label: 'Select owner' },
+                      ...vars.staff.map((staff) => ({
+                        value: staff.id,
+                        label: `${staff.first_name} ${staff.last_name}`,
+                      })),
+                    ]}
+                  />
                 </div>
 
                 <div>
@@ -1083,33 +1018,28 @@ export default function AddLeadModal({
                     Preferred Contact Method
                   </FieldLabel>
 
-                  <select
-                    className={inputClass}
-                    value={
-                      form.preferred_contact_method
-                    }
-                    onChange={(event) =>
+                  <Select
+                    value={form.preferred_contact_method}
+                    onChange={(value) =>
                       updateField(
                         'preferred_contact_method',
-                        event.target.value
+                        value
                       )
                     }
-                  >
-                    <option value="">
-                      Select preferred contact method
-                    </option>
-
-                    {PREFERRED_CONTACT_METHODS.map(
-                      (method) => (
-                        <option
-                          key={method}
-                          value={method}
-                        >
-                          {method}
-                        </option>
-                      )
-                    )}
-                  </select>
+                    placeholder="Select preferred contact method"
+                    options={[
+                      {
+                        value: '',
+                        label: 'Select preferred contact method',
+                      },
+                      ...PREFERRED_CONTACT_METHODS.map(
+                        (method) => ({
+                          value: method,
+                          label: method,
+                        })
+                      ),
+                    ]}
+                  />
                 </div>
 
                 <div>
@@ -1117,16 +1047,12 @@ export default function AddLeadModal({
                     Next Follow-up Date
                   </FieldLabel>
 
-                  <input
-                    type="date"
-                    className={inputClass}
+                  <DatePicker
                     value={form.next_follow_up_date}
-                    onChange={(event) =>
-                      updateField(
-                        'next_follow_up_date',
-                        event.target.value
-                      )
+                    onChange={(value) =>
+                      updateField('next_follow_up_date', value)
                     }
+                    placeholder="Select follow-up date"
                   />
                 </div>
 
