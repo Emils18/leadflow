@@ -7,8 +7,9 @@ import {
   TrendingUp,
   RefreshCcw,
   AlertCircle,
+  HelpCircle,
+  X,
 } from 'lucide-react';
-import Select from '../components/Select';
 
 export default function Dashboard() {
   const [data, setData] = useState({
@@ -18,6 +19,12 @@ export default function Dashboard() {
       emailedCount: 0,
       repliesCount: 0,
       convertedCount: 0,
+      changes: {
+        totalLeads: '0%',
+        emailedCount: '0%',
+        repliesCount: '0%',
+        convertedCount: '0%',
+      },
     },
     weeklyOutreach: [],
     funnel: [],
@@ -29,7 +36,7 @@ export default function Dashboard() {
   const [showAllActivities, setShowAllActivities] = useState(false);
   const [selectedFunnel, setSelectedFunnel] = useState(null);
   const [selectedWeeklyPoint, setSelectedWeeklyPoint] = useState(null);
-  const [funnelPeriod, setFunnelPeriod] = useState('This Month');
+  const [showFormulaInfo, setShowFormulaInfo] = useState(false);
 
   const fetchDashboardData = async (showAll = showAllActivities) => {
     setLoading(true);
@@ -71,32 +78,34 @@ export default function Dashboard() {
     fetchDashboardData(nextValue);
   };
 
+  const changes = data.metrics?.changes || {};
+
   const stats = [
     {
       label: data.scope === 'admin' ? 'Total Leads' : 'My Assigned Leads',
       value: data.metrics.totalLeads,
-      change: '+12%',
+      change: changes.totalLeads || '0%',
       icon: Users,
       iconClass: 'bg-blue-50 text-blue-600',
     },
     {
       label: 'Emailed Leads',
       value: data.metrics.emailedCount,
-      change: '+8%',
+      change: changes.emailedCount || '0%',
       icon: Mail,
       iconClass: 'bg-violet-50 text-violet-600',
     },
     {
       label: 'Replies Received',
       value: data.metrics.repliesCount,
-      change: '+21%',
+      change: changes.repliesCount || '0%',
       icon: MessageSquare,
       iconClass: 'bg-emerald-50 text-emerald-600',
     },
     {
       label: 'Converted',
       value: data.metrics.convertedCount,
-      change: '+6%',
+      change: changes.convertedCount || '0%',
       icon: Trophy,
       iconClass: 'bg-orange-50 text-orange-500',
     },
@@ -225,7 +234,7 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-5 animate-fade-in">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold text-slate-900">
             {data.scope === 'admin' ? 'Admin Dashboard' : 'Staff Dashboard'}
@@ -236,7 +245,40 @@ export default function Dashboard() {
               : 'Showing only your assigned leads and related activities.'}
           </p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setShowFormulaInfo((prev) => !prev)}
+          className="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 border border-blue-200 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-100 transition-all self-start sm:self-auto"
+        >
+          <HelpCircle size={15} />
+          How Growth % Works
+        </button>
       </div>
+
+      {showFormulaInfo && (
+        <div className="p-4 bg-blue-50/90 border border-blue-200 rounded-xl text-xs text-blue-950 space-y-2 animate-fade-in relative shadow-sm">
+          <button
+            type="button"
+            onClick={() => setShowFormulaInfo(false)}
+            className="absolute top-3 right-3 text-blue-400 hover:text-blue-700"
+          >
+            <X size={16} />
+          </button>
+
+          <p className="font-bold text-sm text-blue-900 flex items-center gap-1.5">
+            <TrendingUp size={16} className="text-blue-600" />
+            Understanding Dashboard Growth Metrics
+          </p>
+
+          <ul className="list-disc pl-5 space-y-1 text-slate-700 leading-relaxed">
+            <li><strong>Big Number (Count):</strong> Shows your real live count of leads or emails in the system.</li>
+            <li><strong>Percentage Badge (e.g. +50%):</strong> Month-over-Month (MTD) growth rate compared to last month.</li>
+            <li><strong>Formula:</strong> <code>((This Month Count - Last Month Count) ÷ Last Month Count) × 100</code></li>
+            <li><strong>Starting from Zero:</strong> Going from 0 last month to new activity this month displays <code>+100%</code> initial growth. If no change occurred, it displays <code>0%</code>.</li>
+          </ul>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         {stats.map((item, index) => {
@@ -293,16 +335,11 @@ export default function Dashboard() {
               </p>
             </div>
 
-            <Select
-              className="w-[150px]"
-              value={funnelPeriod}
-              onChange={setFunnelPeriod}
-              options={[
-                { value: 'This Month', label: 'This Month' },
-                { value: 'Last Month', label: 'Last Month' },
-                { value: 'Last 90 Days', label: 'Last 90 Days' },
-              ]}
-            />
+            <select className="px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-600 outline-none focus:border-blue-500">
+              <option>This Month</option>
+              <option>Last Month</option>
+              <option>Last 90 Days</option>
+            </select>
           </div>
 
           <div className="relative h-[285px] mt-5 px-5 pb-7 pt-3">

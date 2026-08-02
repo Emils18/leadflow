@@ -57,14 +57,32 @@ export const sendEmailController = async (req, res) => {
       }
     }
 
+    // Determine sender email from database setting or fallback
+    let activeSenderEmail = fromEmail;
+    let activeSenderName = fromName;
+
+    if (!activeSenderEmail) {
+      const activeSetting = await prisma.smtpSetting.findFirst({
+        where: { is_active: true },
+        orderBy: { id: 'desc' },
+      });
+      if (activeSetting) {
+        activeSenderEmail = activeSetting.from_email;
+        activeSenderName = activeSetting.from_name;
+      } else {
+        activeSenderEmail = process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud';
+        activeSenderName = process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
+      }
+    }
+
     // Send email via Brevo SMTP transporter
     await sendMail({
       to: recipientEmails.join(', '),
       subject,
       text: body,
       html: htmlBody,
-      fromName,
-      fromEmail,
+      fromName: activeSenderName,
+      fromEmail: activeSenderEmail,
     });
 
     const createdLogs = [];
@@ -215,7 +233,7 @@ export const getSmtpSettingsController = async (req, res) => {
         encryption: (process.env.CUBETECH_SMTP_SECURE || 'tls').toUpperCase(),
         smtpUsername: process.env.CUBETECH_SMTP_USER || '',
         smtpPassword: '',
-        senderEmail: process.env.CUBETECH_SMTP_FROM || 'act.cminguito@gmail.com',
+        senderEmail: process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud',
         fromName: process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations',
       });
     }
@@ -311,5 +329,174 @@ export const testSmtpConnectionController = async (req, res) => {
     return res.status(400).json({
       error: `SMTP Test Failed: ${error.message || 'Unable to connect to SMTP server.'}`,
     });
+  }
+};
+
+
+
+
+/**
+ * GET /api/emails/templates
+ */
+export const getTemplatesController = async (req, res) => {
+  try {
+    let templates = await prisma.emailTemplate.findMany({
+      where: { is_active: true },
+      orderBy: { updated_at: 'desc' },
+    });
+
+    if (templates.length === 0) {
+      const userId = req.user?.id || 1;
+      const defaults = [
+        {
+          template_name: 'Cold Outreach — SaaS Founders',
+          subject: 'Quick question about your current workflow',
+          body_html: "Hi {{first_name}},\n\nI noticed you've been scaling {{company}} recently — congrats on the growth! I wanted to reach out because we've been helping companies like {{company}} significantly improve their lead generation and outreach results.\n\nWould you be open to a quick 15-minute call this week to explore how we might help?\n\nBest regards,\nCube Tech Innovations Team",
+          body_text: "Hi {{first_name}},\n\nI noticed you've been scaling {{company}} recently...",
+          created_by: userId,
+        },
+        {
+          template_name: 'Follow-Up After Demo',
+          subject: 'LeadFlow Demo — Schedule Confirmation',
+          body_html: "Hi {{first_name}},\n\nThanks for joining our demo yesterday. Here's a quick recap of what we covered and the next steps we discussed.\n\nWould you like me to send a formal implementation plan for {{company}}?\n\nBest regards,\nCube Tech Innovations Team",
+          body_text: "Hi {{first_name}},\n\nThanks for joining our demo yesterday...",
+          created_by: userId,
+        },
+        {
+          template_name: 'Re-engagement — 30 Days Inactive',
+          subject: 'Still interested in improving your outreach workflow?',
+          body_html: "Hi {{first_name}},\n\nIt's been a while! I wanted to circle back with something new that might be relevant to what you're building at {{company}}.\n\nWould it make sense to reconnect this week?\n\nBest regards,\nCube Tech Innovations Team",
+          body_text: "Hi {{first_name}},\n\nIt's been a while...",
+          created_by: userId,
+        },
+        {
+          template_name: 'Partnership Introduction',
+          subject: 'Partnership Opportunity at {{company}}',
+          body_html: "Hi {{first_name}},\n\nI'm reaching out because we've been helping companies like {{company}} generate qualified leads at scale with a clean CRM outreach workflow.\n\nWould you be open to exploring a possible partnership?\n\nBest regards,\nCube Tech Innovations Team",
+          body_text: "Hi {{first_name}},\n\nI'm reaching out...",
+          created_by: userId,
+        },
+      ];
+
+      for (const d of defaults) {
+        await prisma.emailTemplate.create({ data: d });
+      }
+
+      templates = await prisma.emailTemplate.findMany({
+        where: { is_active: true },
+        orderBy: { updated_at: 'desc' },
+      });
+    }
+
+    const formatted = templates.map((t) => ({
+      id: t.id,
+      name: t.template_name,
+      subject: t.subject,
+      body: t.body_html || t.body_text || '',
+      modified: new Date(t.updated_at).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+    }));
+
+    return res.status(200).json(formatted);
+  } catch (error) {
+    console.error('Fetch templates error:', error);
+    return res.status(500).json({ error: 'Failed to retrieve email templates.' });
+  }
+};
+
+
+
+
+
+export const createTemplateController = async (req, res) => {
+  try {
+    const { name, subject, body } = req.body;
+    const userId = req.user?.id || 1;
+
+    if (!name || !subject || !body) {
+      return res.status(400).json({ error: 'Template name, subject, and body are required.' });
+    }
+
+    const template = await prisma.emailTemplate.create({
+      data: {
+        template_name: name,
+        subject,
+        body_html: body,
+        body_text: body,
+        created_by: userId,
+      },
+    });
+
+    return res.status(201).json({
+      id: template.id,
+      name: template.template_name,
+      subject: template.subject,
+      body: template.body_html,
+      modified: new Date(template.updated_at).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+    });
+  } catch (error) {
+    console.error('Create template error:', error);
+    return res.status(500).json({ error: 'Failed to create email template.' });
+  }
+};
+
+export const updateTemplateController = async (req, res) => {
+  try {
+    const templateId = Number(req.params.id);
+    const { name, subject, body } = req.body;
+
+    if (!templateId) {
+      return res.status(400).json({ error: 'Invalid template ID.' });
+    }
+
+    const template = await prisma.emailTemplate.update({
+      where: { id: templateId },
+      data: {
+        ...(name ? { template_name: name } : {}),
+        ...(subject ? { subject } : {}),
+        ...(body ? { body_html: body, body_text: body } : {}),
+      },
+    });
+
+    return res.status(200).json({
+      id: template.id,
+      name: template.template_name,
+      subject: template.subject,
+      body: template.body_html,
+      modified: new Date(template.updated_at).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+    });
+  } catch (error) {
+    console.error('Update template error:', error);
+    return res.status(500).json({ error: 'Failed to update email template.' });
+  }
+};
+
+export const deleteTemplateController = async (req, res) => {
+  try {
+    const templateId = Number(req.params.id);
+    if (!templateId) {
+      return res.status(400).json({ error: 'Invalid template ID.' });
+    }
+
+    await prisma.emailTemplate.update({
+      where: { id: templateId },
+      data: { is_active: false },
+    });
+
+    return res.status(200).json({ message: 'Template deleted successfully.' });
+  } catch (error) {
+    console.error('Delete template error:', error);
+    return res.status(500).json({ error: 'Failed to delete template.' });
   }
 };
