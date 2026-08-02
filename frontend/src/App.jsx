@@ -5,6 +5,9 @@ import Dashboard from './pages/Dashboard';
 import LeadList from './pages/LeadList';
 import LeadDetails from './pages/LeadDetails';
 import CsvImporter from './components/CsvImporter';
+import Select from './components/Select';
+import EmailQuotaBanner from './components/EmailQuotaBanner';
+import { fetchEmailQuota } from './utils/emailQuota';
 import ReactDOM from 'react-dom';
 
 import {
@@ -33,6 +36,7 @@ import {
   Trash2,
   Edit3,
   Eye,
+  EyeOff,
   AlertCircle,
   RefreshCcw,
   Bold,
@@ -547,6 +551,22 @@ function DashboardShell() {
     loadNotifications();
   }, []);
 
+  useEffect(() => {
+    fetchEmailQuota().then((quota) => {
+      if (!quota) return;
+
+      if (quota.capped) {
+        pushNotification(
+          `Daily email limit reached — ${quota.sentToday}/${quota.limit} emails sent today. Sending is paused until tomorrow.`
+        );
+      } else if (quota.warning) {
+        pushNotification(
+          `Approaching daily email limit — ${quota.sentToday}/${quota.limit} emails sent today across the system.`
+        );
+      }
+    });
+  }, []);
+
   const renderActiveTab = () => {
     const currentItem = navigationItems.find((item) => item.key === tab);
 
@@ -1011,7 +1031,9 @@ function EmailCampaignsPage({
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [showLeadPicker, setShowLeadPicker] = useState(false);
   const [success, setSuccess] = useState('');
+  const [sendError, setSendError] = useState('');
   const [sending, setSending] = useState(false);
+  const [quota, setQuota] = useState(null);
 
   const [form, setForm] = useState({
     from: user?.email || 'alex@leadflow.io',
@@ -1047,6 +1069,7 @@ function EmailCampaignsPage({
     };
 
     loadLeads();
+    fetchEmailQuota().then(setQuota);
   }, []);
 
   useEffect(() => {
@@ -1068,6 +1091,7 @@ function EmailCampaignsPage({
     }));
 
     setSuccess('');
+    setSendError('');
   };
 
   const handleTemplateChange = (value) => {
@@ -1086,20 +1110,8 @@ function EmailCampaignsPage({
     }
   };
 
-  const toggleLead = (lead) => {
-    setSelectedLeads((prev) => {
-      const exists = prev.some((item) => item.id === lead.id);
-
-      if (exists) {
-        return prev.filter((item) => item.id !== lead.id);
-      }
-
-      return [...prev, lead];
-    });
-  };
-
-  const applySelectedLeads = () => {
-    const emails = selectedLeads
+  const syncToFieldFromLeads = (leads) => {
+    const emails = leads
       .map((lead) => lead.email)
       .filter(Boolean)
       .join(', ');
@@ -1108,7 +1120,20 @@ function EmailCampaignsPage({
       ...prev,
       to: emails,
     }));
+  };
 
+  const toggleLead = (lead) => {
+    const exists = selectedLeads.some((item) => item.id === lead.id);
+    const next = exists
+      ? selectedLeads.filter((item) => item.id !== lead.id)
+      : [...selectedLeads, lead];
+
+    setSelectedLeads(next);
+    syncToFieldFromLeads(next);
+  };
+
+  const applySelectedLeads = () => {
+    syncToFieldFromLeads(selectedLeads);
     setShowLeadPicker(false);
   };
 
@@ -1125,6 +1150,8 @@ function EmailCampaignsPage({
   });
 
   const handleSend = async () => {
+    setSendError('');
+
     if (!form.to.trim()) {
       setSuccess('Please specify at least one recipient email in the To field.');
       return;
@@ -1162,11 +1189,14 @@ function EmailCampaignsPage({
 
       onSend(createHistoryItem('Sent'));
       setSuccess('Email sent via SMTP and saved to Email History.');
+      setSendError('');
     } catch (err) {
       console.error(err);
-      setSuccess(err.message || 'Error sending email.');
+      setSuccess('');
+      setSendError(err.message || 'Failed to send email. Please contact your administrator for assistance.');
     } finally {
       setSending(false);
+      fetchEmailQuota().then(setQuota);
     }
   };
 
@@ -1181,8 +1211,8 @@ function EmailCampaignsPage({
   };
 
   return (
-   <div>
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-5">
+   <div className="animate-fade-in min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-5">
         <div>
           <h2 className="text-2xl font-semibold text-slate-900">
             Email Campaigns
@@ -1193,20 +1223,21 @@ function EmailCampaignsPage({
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => setShowLeadPicker(true)}
             className="px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-all hover:-translate-y-0.5"
           >
-            Select Leads
+            Select Leads{selectedLeads.length > 0 ? ` (${selectedLeads.length})` : ''}
           </button>
 
           <button
             type="button"
-            disabled={sending}
+            disabled={sending || quota?.capped}
             onClick={handleSend}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20 disabled:opacity-50"
+            title={quota?.capped ? 'Daily email limit reached' : ''}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20 disabled:opacity-50"
           >
             <Send size={16} />
             {sending ? 'Sending...' : 'Send Bulk Email'}
@@ -1214,105 +1245,191 @@ function EmailCampaignsPage({
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 max-w-3xl hover-lift">
-        <h3 className="text-base font-semibold text-slate-900 mb-5">
-          Compose Email
-        </h3>
+      <EmailQuotaBanner quota={quota} className="mb-4" />
 
-        {success && (
-          <div className="mb-4 px-4 py-3 rounded-lg bg-blue-50 border border-blue-100 text-sm text-blue-700 animate-fade-in">
-            {success}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)] gap-5 min-w-0">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-6 min-w-0">
+          <h3 className="text-base font-semibold text-slate-900 mb-5">
+            Compose Email
+          </h3>
+
+          {sendError && (
+            <div className="mb-4 px-4 py-3 rounded-lg bg-red-50 border border-red-100 text-sm text-red-700 flex items-start gap-2.5 animate-fade-in">
+              <AlertCircle size={16} className="mt-0.5 shrink-0" />
+              <span>{sendError}</span>
+            </div>
+          )}
+
+          {success && (
+            <div className="mb-4 px-4 py-3 rounded-lg bg-blue-50 border border-blue-100 text-sm text-blue-700 animate-fade-in">
+              {success}
+            </div>
+          )}
+
+          <div className="space-y-0 border-b border-slate-100">
+            <EmailLine label="From">
+              <input
+                value={form.from}
+                onChange={(e) => updateForm('from', e.target.value)}
+                className="w-full bg-transparent outline-none text-sm text-slate-700"
+              />
+            </EmailLine>
+
+            <EmailLine label="To">
+              <input
+                value={form.to}
+                onChange={(e) => updateForm('to', e.target.value)}
+                placeholder="Select leads or enter addresses..."
+                className="w-full bg-transparent outline-none text-sm text-slate-700 placeholder:text-slate-400"
+              />
+            </EmailLine>
+
+            <EmailLine label="Subject">
+              <input
+                value={form.subject}
+                onChange={(e) => updateForm('subject', e.target.value)}
+                placeholder="Enter subject line..."
+                className="w-full bg-transparent outline-none text-sm text-slate-700 placeholder:text-slate-400"
+              />
+            </EmailLine>
+
+            <EmailLine label="Template" noBorder>
+              <Select
+                value={selectedTemplateId}
+                onChange={handleTemplateChange}
+                placeholder="No template"
+                options={[
+                  { value: '', label: 'No template' },
+                  ...templates.map((template) => ({
+                    value: template.id,
+                    label: template.name,
+                  })),
+                ]}
+              />
+            </EmailLine>
           </div>
-        )}
 
-        <div className="space-y-0 border-b border-slate-100">
-          <EmailLine label="From">
-            <input
-              value={form.from}
-              onChange={(e) => updateForm('from', e.target.value)}
-              className="w-full bg-transparent outline-none text-sm text-slate-700"
+          <div className="mt-6 border border-slate-200 rounded-xl overflow-hidden">
+            <div className="h-10 bg-slate-50 border-b border-slate-200 flex items-center justify-between px-4 text-slate-500 gap-2 overflow-x-auto">
+              <div className="flex items-center gap-4 shrink-0">
+                <Bold size={14} />
+                <Italic size={14} />
+                <Underline size={14} />
+                <span className="text-slate-300">|</span>
+                <AlignLeft size={14} />
+                <AlignJustify size={14} />
+                <span className="text-slate-300">|</span>
+                <span className="text-xs font-medium text-slate-500">Link</span>
+              </div>
+
+              <div className="text-xs text-slate-400 whitespace-nowrap shrink-0">
+                {'{{first_name}}'} {'{{company}}'}
+              </div>
+            </div>
+
+            <textarea
+              value={form.body}
+              onChange={(e) => updateForm('body', e.target.value)}
+              rows={12}
+              className="w-full p-4 sm:p-5 resize-none outline-none text-sm text-slate-800 leading-7"
             />
-          </EmailLine>
+          </div>
 
-          <EmailLine label="To">
-            <input
-              value={form.to}
-              onChange={(e) => updateForm('to', e.target.value)}
-              placeholder="Select leads or enter addresses..."
-              className="w-full bg-transparent outline-none text-sm text-slate-700 placeholder:text-slate-400"
-            />
-          </EmailLine>
-
-          <EmailLine label="Subject">
-            <input
-              value={form.subject}
-              onChange={(e) => updateForm('subject', e.target.value)}
-              placeholder="Enter subject line..."
-              className="w-full bg-transparent outline-none text-sm text-slate-700 placeholder:text-slate-400"
-            />
-          </EmailLine>
-
-          <EmailLine label="Template" noBorder>
-            <select
-              value={selectedTemplateId}
-              onChange={(e) => handleTemplateChange(e.target.value)}
-              className="w-full bg-transparent outline-none text-sm text-slate-700"
+          <div className="mt-5 flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={handleSaveDraft}
+              className="px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-all hover:-translate-y-0.5"
             >
-              <option value="">No template</option>
-              {templates.map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.name}
-                </option>
-              ))}
-            </select>
-          </EmailLine>
+              Save Draft
+            </button>
+
+            <button
+              type="button"
+              disabled={sending || quota?.capped}
+              onClick={handleSend}
+              title={quota?.capped ? 'Daily email limit reached' : ''}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20 disabled:opacity-50"
+            >
+              <Send size={16} />
+              {sending ? 'Sending...' : 'Send Email'}
+            </button>
+          </div>
         </div>
 
-        <div className="mt-6 border border-slate-200 rounded-xl overflow-hidden">
-          <div className="h-10 bg-slate-50 border-b border-slate-200 flex items-center justify-between px-4 text-slate-500">
-            <div className="flex items-center gap-4">
-              <Bold size={14} />
-              <Italic size={14} />
-              <Underline size={14} />
-              <span className="text-slate-300">|</span>
-              <AlignLeft size={14} />
-              <AlignJustify size={14} />
-              <span className="text-slate-300">|</span>
-              <span className="text-xs font-medium text-slate-500">Link</span>
+        <aside className="space-y-4 min-w-0">
+          <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-3 mb-3">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Selected Leads
+              </h3>
+              <span className="text-xs font-medium text-slate-400">
+                {selectedLeads.length}
+              </span>
             </div>
 
-            <div className="text-xs text-slate-400">
-              {'{{first_name}}'} {'{{company}}'}
-            </div>
+            {selectedLeads.length === 0 ? (
+              <p className="text-sm text-slate-400 leading-6">
+                No leads selected yet. Use Select Leads to add recipients, or type emails in the To field.
+              </p>
+            ) : (
+              <ul className="space-y-2 max-h-64 overflow-y-auto">
+                {selectedLeads.map((lead) => {
+                  const name = `${lead.first_name || ''} ${lead.last_name || ''}`.trim()
+                    || lead.company_name
+                    || 'Unnamed Lead';
+
+                  return (
+                    <li
+                      key={lead.id}
+                      className="flex items-start justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-slate-800 truncate">{name}</p>
+                        <p className="text-xs text-slate-400 truncate">{lead.email || 'No email'}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => toggleLead(lead)}
+                        className="shrink-0 h-7 w-7 rounded-md flex items-center justify-center text-slate-400 hover:bg-white hover:text-red-500 transition-colors"
+                        aria-label={`Remove ${name}`}
+                      >
+                        <X size={14} />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowLeadPicker(true)}
+              className="mt-4 w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              {selectedLeads.length > 0 ? 'Manage Selection' : 'Select Leads'}
+            </button>
           </div>
 
-          <textarea
-            value={form.body}
-            onChange={(e) => updateForm('body', e.target.value)}
-            rows={12}
-            className="w-full p-5 resize-none outline-none text-sm text-slate-800 leading-7"
-          />
-        </div>
-
-        <div className="mt-5 flex items-center gap-3">
-          <button
-            type="button"
-            onClick={handleSaveDraft}
-            className="px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-all hover:-translate-y-0.5"
-          >
-            Save Draft
-          </button>
-
-          <button
-            type="button"
-            disabled={sending}
-            onClick={handleSend}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20 disabled:opacity-50"
-          >
-            <Send size={16} />
-            {sending ? 'Sending...' : 'Send Email'}
-          </button>
-        </div>
+          <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-5">
+            <h3 className="text-sm font-semibold text-slate-900 mb-2">
+              Merge Fields
+            </h3>
+            <p className="text-sm text-slate-400 leading-6 mb-3">
+              These placeholders are replaced per recipient when sending.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {['{{first_name}}', '{{company}}', '{{email}}'].map((token) => (
+                <code
+                  key={token}
+                  className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-600"
+                >
+                  {token}
+                </code>
+              ))}
+            </div>
+          </div>
+        </aside>
       </div>
 
       {showLeadPicker && (
@@ -1331,7 +1448,7 @@ function EmailCampaignsPage({
 function EmailLine({ label, children, noBorder = false }) {
   return (
     <div
-      className={`grid grid-cols-[70px_1fr] items-center px-3 py-3 ${
+      className={`grid grid-cols-1 sm:grid-cols-[70px_1fr] gap-1.5 sm:gap-0 sm:items-center px-0 sm:px-3 py-3 ${
         noBorder ? '' : 'border-b border-slate-100'
       }`}
     >
@@ -1523,26 +1640,26 @@ function EmailTemplatesPage({ templates, setTemplates, onUseTemplate }) {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20 w-full sm:w-auto"
         >
           <Plus size={16} />
           Create Template
         </button>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 max-w-5xl">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
         {templates.map((template, index) => (
           <div
             key={template.id}
-            className="group animate-row bg-white border border-slate-200 rounded-xl shadow-sm p-5 hover-lift hover:border-blue-200 transition-all duration-300"
+            className="group animate-row bg-white border border-slate-200 rounded-xl shadow-sm p-5 hover-lift hover:border-blue-200 transition-all duration-300 min-w-0"
             style={{ animationDelay: `${index * 75}ms` }}
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+              <div className="h-10 w-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
                 <FileText size={18} />
               </div>
 
-              <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all duration-200">
+              <div className="flex items-center gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-all duration-200">
                 <button
                   type="button"
                   onClick={() => openEdit(template)}
@@ -1561,7 +1678,7 @@ function EmailTemplatesPage({ templates, setTemplates, onUseTemplate }) {
               </div>
             </div>
 
-            <h3 className="text-base font-semibold text-slate-900 mt-5">
+            <h3 className="text-base font-semibold text-slate-900 mt-5 truncate">
               {template.name}
             </h3>
 
@@ -1569,7 +1686,7 @@ function EmailTemplatesPage({ templates, setTemplates, onUseTemplate }) {
               {template.body}
             </p>
 
-            <div className="flex items-center justify-between mt-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mt-6">
               <p className="text-sm text-slate-400">
                 Modified {template.modified || 'Recently'}
               </p>
@@ -1577,7 +1694,7 @@ function EmailTemplatesPage({ templates, setTemplates, onUseTemplate }) {
               <button
                 type="button"
                 onClick={() => onUseTemplate(template)}
-                className="px-4 py-2 rounded-lg bg-blue-50 text-blue-600 text-sm font-semibold hover:bg-blue-100 transition-all hover:-translate-y-0.5"
+                className="px-4 py-2 rounded-lg bg-blue-50 text-blue-600 text-sm font-semibold hover:bg-blue-100 transition-all hover:-translate-y-0.5 w-full sm:w-auto"
               >
                 Use Template
               </button>
@@ -1769,43 +1886,44 @@ function EmailHistoryPage({ history, showToast }) {
   const visibleRows = filteredHistory.slice((page - 1) * pageSize, page * pageSize);
 
   return (
-    <div className="animate-fade-in space-y-4">
+    <div className="animate-fade-in space-y-4 min-w-0">
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="relative w-full sm:w-auto">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 min-w-0 flex-1">
+          <div className="relative w-full sm:max-w-xs sm:flex-1">
             <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               placeholder="Search email history..."
-              className="w-full sm:w-[240px] pl-9 pr-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500"
+              className="w-full pl-9 pr-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500"
             />
           </div>
 
-          <select
+          <Select
+            className="w-full sm:w-[160px] shrink-0"
             value={status}
-            onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-            className="w-full sm:w-[150px] px-3.5 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 bg-white"
-          >
-            <option>All Statuses</option>
-            <option>Sent</option>
-            <option>Delivered</option>
-            <option>Opened</option>
-            <option>Replied</option>
-            <option>Failed</option>
-          </select>
+            onChange={(value) => { setStatus(value); setPage(1); }}
+            options={[
+              { value: 'All Statuses', label: 'All Statuses' },
+              { value: 'Sent', label: 'Sent' },
+              { value: 'Delivered', label: 'Delivered' },
+              { value: 'Opened', label: 'Opened' },
+              { value: 'Replied', label: 'Replied' },
+              { value: 'Failed', label: 'Failed' },
+            ]}
+          />
         </div>
 
         <button
           type="button"
           onClick={handleExportCsv}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-sm w-full sm:w-auto"
         >
           <Download size={15} /> Export CSV
         </button>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden max-w-5xl">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden w-full">
         <div className="overflow-x-auto w-full">
           <table className="w-full text-sm text-left min-w-[650px]">
             <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
@@ -1850,7 +1968,7 @@ function EmailHistoryPage({ history, showToast }) {
                       <button
                         type="button"
                         onClick={() => setSelectedHistory(item)}
-                        className="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 hover:bg-blue-50 transition-all duration-200"
+                        className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 hover:bg-blue-50 transition-all duration-200"
                       >
                         <Eye size={14} /> View
                       </button>
@@ -1862,12 +1980,12 @@ function EmailHistoryPage({ history, showToast }) {
           </table>
         </div>
 
-        <div className="px-5 py-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="px-4 sm:px-5 py-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <p className="text-sm text-slate-500">
             Showing <span className="font-semibold text-slate-700">{visibleRows.length}</span> of {filteredHistory.length} emails
           </p>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               disabled={page === 1}
@@ -2103,7 +2221,7 @@ function UsersRolesPage({ currentUser, showToast }) {
   const currentUserId = Number(currentUser?.id);
 
   return (
-    <div className="max-w-5xl animate-fade-in space-y-5">
+    <div className="w-full min-w-0 animate-fade-in space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold text-slate-900">Users & Roles</h2>
@@ -2113,13 +2231,13 @@ function UsersRolesPage({ currentUser, showToast }) {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all shadow-sm shadow-blue-600/20"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all shadow-sm shadow-blue-600/20 w-full sm:w-auto"
         >
           <Plus size={16} /> Add User
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <RoleSummaryCard
           title="Admin"
           description="Full system access — manage leads, emails, users, and settings."
@@ -2132,22 +2250,22 @@ function UsersRolesPage({ currentUser, showToast }) {
         />
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden w-full">
+        <div className="px-4 sm:px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <span className="text-sm text-slate-500 font-medium">
             {loading ? 'Refreshing team list...' : 'Team Member Access List'}
           </span>
           <button
             type="button"
             onClick={loadUsersAndRoles}
-            className="h-9 w-9 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 transition-all"
+            className="h-9 w-9 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 transition-all shrink-0"
           >
             <RefreshCcw size={15} />
           </button>
         </div>
 
         <div className="overflow-x-auto w-full">
-          <table className="w-full text-sm text-left min-w-[650px]">
+          <table className="w-full text-sm text-left min-w-[720px]">
             <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
               <tr>
                 <th className="px-5 py-3">User</th>
@@ -2214,7 +2332,7 @@ function UsersRolesPage({ currentUser, showToast }) {
                       </td>
 
                       <td className="px-5 py-4 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                        <div className="inline-flex items-center gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200">
                           <button
                             type="button"
                             onClick={() => openEdit(user)}
@@ -2285,10 +2403,10 @@ function UsersRolesPage({ currentUser, showToast }) {
 
 function RoleSummaryCard({ title, description, count }) {
   return (
-    <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-5 hover-lift">
-      <div className="flex items-center gap-4">
+    <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-5 hover-lift min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
         <span
-          className={`px-3 py-1 rounded-md border text-sm font-medium ${
+          className={`self-start px-3 py-1 rounded-md border text-sm font-medium shrink-0 ${
             title === 'Admin'
               ? 'bg-violet-50 text-violet-700 border-violet-200'
               : 'bg-blue-50 text-blue-700 border-blue-200'
@@ -2297,7 +2415,7 @@ function RoleSummaryCard({ title, description, count }) {
           {title}
         </span>
 
-        <p className="text-sm text-slate-500 flex-1">{description}</p>
+        <p className="text-sm text-slate-500 flex-1 min-w-0">{description}</p>
 
         <p className="text-sm text-slate-400 whitespace-nowrap">{count}</p>
       </div>
@@ -2389,17 +2507,14 @@ function UserModal({ user, roles, onSave, onClose }) {
               Role
             </label>
 
-            <select
+            <Select
               value={form.role_id}
-              onChange={(e) => updateForm('role_id', e.target.value)}
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-            >
-              {roles.map((role) => (
-                <option key={role.id} value={role.id}>
-                  {role.role_name}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => updateForm('role_id', value)}
+              options={roles.map((role) => ({
+                value: role.id,
+                label: role.role_name,
+              }))}
+            />
           </div>
 
           <div>
@@ -2407,14 +2522,14 @@ function UserModal({ user, roles, onSave, onClose }) {
               Status
             </label>
 
-            <select
+            <Select
               value={form.status}
-              onChange={(e) => updateForm('status', e.target.value)}
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-            >
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
+              onChange={(value) => updateForm('status', value)}
+              options={[
+                { value: 'active', label: 'Active' },
+                { value: 'inactive', label: 'Inactive' },
+              ]}
+            />
           </div>
 
           <button
@@ -2517,10 +2632,26 @@ function ResetPasswordModal({ user, showToast, onClose }) {
 }
 
 
+const TIMEZONE_OPTIONS = [
+  { value: 'UTC-8 (Pacific Time)', label: 'UTC-8 — Pacific Time (PT)' },
+  { value: 'UTC-7 (Mountain Time)', label: 'UTC-7 — Mountain Time (MT)' },
+  { value: 'UTC-6 (Central Time)', label: 'UTC-6 — Central Time (CT)' },
+  { value: 'UTC-5 (Eastern Time)', label: 'UTC-5 — Eastern Time (ET)' },
+  { value: 'UTC-3 (Buenos Aires)', label: 'UTC-3 — Buenos Aires' },
+  { value: 'UTC+0 (London, GMT)', label: 'UTC+0 — London (GMT)' },
+  { value: 'UTC+1 (Central European Time)', label: 'UTC+1 — Central European Time (CET)' },
+  { value: 'UTC+2 (Eastern European Time)', label: 'UTC+2 — Eastern European Time (EET)' },
+  { value: 'UTC+3 (Moscow)', label: 'UTC+3 — Moscow' },
+  { value: 'UTC+5:30 (India Standard Time)', label: 'UTC+5:30 — India Standard Time (IST)' },
+  { value: 'UTC+8 (Singapore/China)', label: 'UTC+8 — Singapore / China' },
+  { value: 'UTC+9 (Japan/Korea)', label: 'UTC+9 — Japan / Korea' },
+  { value: 'UTC+10 (Sydney)', label: 'UTC+10 — Sydney' },
+];
+
 function SettingsPage({ user, roleName, showToast }) {
   const [accountSettings, setAccountSettings] = useState({
-    companyName: 'LeadFlow Inc.',
-    adminEmail: user?.email || 'alex@leadflow.io',
+    companyName: 'Cube Tech Innovations',
+    adminEmail: '',
     timezone: 'UTC-5 (Eastern Time)',
   });
 
@@ -2536,10 +2667,35 @@ function SettingsPage({ user, roleName, showToast }) {
 
   const [saved, setSaved] = useState('');
   const [error, setError] = useState('');
+  const [accountSaved, setAccountSaved] = useState('');
+  const [accountError, setAccountError] = useState('');
+  const [savingAccount, setSavingAccount] = useState(false);
   const [savingSmtp, setSavingSmtp] = useState(false);
   const [testingSmtp, setTestingSmtp] = useState(false);
+  const [testStatus, setTestStatus] = useState(null);
+  const [testMessage, setTestMessage] = useState('');
 
   useEffect(() => {
+    const fetchCompanySettings = async () => {
+      try {
+        const token = localStorage.getItem('lf_token');
+        const res = await fetch('/api/settings/company', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          setAccountSettings({
+            companyName: data.companyName || 'Cube Tech Innovations',
+            adminEmail: data.adminEmail || user?.email || '',
+            timezone: data.timezone || 'UTC-5 (Eastern Time)',
+          });
+        }
+      } catch (err) {
+        console.error('Failed to load company settings:', err);
+      }
+    };
+
     const fetchSmtpSettings = async () => {
       try {
         const token = localStorage.getItem('lf_token');
@@ -2561,19 +2717,61 @@ function SettingsPage({ user, roleName, showToast }) {
       }
     };
 
+    fetchCompanySettings();
     fetchSmtpSettings();
-  }, []);
+  }, [user?.email]);
 
   const updateAccountSetting = (key, value) => {
     setAccountSettings((prev) => ({ ...prev, [key]: value }));
-    setSaved('');
-    setError('');
+    setAccountSaved('');
+    setAccountError('');
   };
 
   const updateEmailSetting = (key, value) => {
     setEmailSettings((prev) => ({ ...prev, [key]: value }));
     setSaved('');
     setError('');
+    setTestStatus(null);
+    setTestMessage('');
+  };
+
+  const handleSaveAccount = async () => {
+    setSavingAccount(true);
+    setAccountSaved('');
+    setAccountError('');
+
+    try {
+      const token = localStorage.getItem('lf_token');
+      const res = await fetch('/api/settings/company', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(accountSettings),
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        if (data.settings) {
+          setAccountSettings({
+            companyName: data.settings.companyName,
+            adminEmail: data.settings.adminEmail,
+            timezone: data.settings.timezone,
+          });
+        }
+        setAccountSaved(data.message || 'Account settings saved successfully.');
+        showToast?.(data.message || 'Account settings saved successfully.');
+      } else {
+        setAccountError(data.error || 'Failed to save account settings.');
+      }
+    } catch (err) {
+      console.error(err);
+      setAccountError('Server connection error saving account settings.');
+    } finally {
+      setSavingAccount(false);
+    }
   };
 
   const handleSaveSmtp = async () => {
@@ -2610,8 +2808,8 @@ function SettingsPage({ user, roleName, showToast }) {
 
   const handleTestConnection = async () => {
     setTestingSmtp(true);
-    setSaved('');
-    setError('');
+    setTestStatus(null);
+    setTestMessage('');
 
     try {
       const token = localStorage.getItem('lf_token');
@@ -2623,161 +2821,219 @@ function SettingsPage({ user, roleName, showToast }) {
         },
         body: JSON.stringify({
           ...emailSettings,
-          testRecipient: user?.email || accountSettings.adminEmail,
+          testRecipient: accountSettings.adminEmail || user?.email,
         }),
       });
 
       const data = await res.json();
 
       if (res.ok) {
-        setSaved(data.message || 'SMTP Connection test successful!');
-        showToast?.('SMTP Connection test successful!');
+        setTestStatus('success');
+        setTestMessage(data.message || 'SMTP connection verified successfully.');
+        showToast?.(data.message || 'SMTP Connection test successful!');
       } else {
-        setError(data.error || 'SMTP Connection test failed.');
+        setTestStatus('error');
+        setTestMessage(data.error || 'SMTP connection test failed.');
       }
     } catch (err) {
       console.error(err);
-      setError('Failed to execute SMTP test connection.');
+      setTestStatus('error');
+      setTestMessage('Failed to reach the server to test the connection.');
     } finally {
       setTestingSmtp(false);
     }
   };
 
   return (
-    <div className="space-y-5 max-w-3xl">
-      {saved && (
-        <div className="px-4 py-3 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-lg text-sm flex items-center gap-2 animate-fade-in">
-          <CheckCircle2 size={16} />
-          {saved}
+    <div className="space-y-5 min-w-0 w-full">
+      {(accountSaved || accountError || saved || error) && (
+        <div className="space-y-3">
+          {accountSaved && (
+            <div className="px-4 py-3 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-lg text-sm flex items-center gap-2 animate-fade-in">
+              <CheckCircle2 size={16} />
+              {accountSaved}
+            </div>
+          )}
+
+          {accountError && (
+            <div className="px-4 py-3 bg-red-50 border border-red-100 text-red-700 rounded-lg text-sm flex items-center gap-2 animate-fade-in">
+              <AlertCircle size={16} />
+              {accountError}
+            </div>
+          )}
+
+          {saved && (
+            <div className="px-4 py-3 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-lg text-sm flex items-center gap-2 animate-fade-in">
+              <CheckCircle2 size={16} />
+              {saved}
+            </div>
+          )}
+
+          {error && (
+            <div className="px-4 py-3 bg-red-50 border border-red-100 text-red-700 rounded-lg text-sm flex items-center gap-2 animate-fade-in">
+              <AlertCircle size={16} />
+              {error}
+            </div>
+          )}
         </div>
       )}
 
-      {error && (
-        <div className="px-4 py-3 bg-red-50 border border-red-100 text-red-700 rounded-lg text-sm flex items-center gap-2 animate-fade-in">
-          <AlertCircle size={16} />
-          {error}
-        </div>
-      )}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-start">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-6 min-w-0">
+          <h2 className="text-lg font-semibold text-slate-900">Account Settings</h2>
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 hover-lift">
-        <h2 className="text-lg font-semibold text-slate-900">Account Settings</h2>
-
-        <div className="mt-5 space-y-4">
-          <SettingsInput
-            label="Company Name"
-            value={accountSettings.companyName}
-            onChange={(value) => updateAccountSetting('companyName', value)}
-          />
-
-          <SettingsInput
-            label="Admin Email"
-            value={accountSettings.adminEmail}
-            onChange={(value) => updateAccountSetting('adminEmail', value)}
-          />
-
-          <SettingsInput
-            label="Timezone"
-            value={accountSettings.timezone}
-            onChange={(value) => updateAccountSetting('timezone', value)}
-          />
-
-          <SettingsInput
-            label="Current Role"
-            value={roleName}
-            readOnly
-            onChange={() => {}}
-          />
-
-          <button
-            type="button"
-            onClick={() => { setSaved('Account settings saved.'); showToast?.('Account settings saved.'); }}
-            className="px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition-all"
-          >
-            Save Changes
-          </button>
-        </div>
-      </div>
-
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 hover-lift">
-        <h2 className="text-lg font-semibold text-slate-900">Email Configuration</h2>
-
-        <div className="mt-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="mt-5 space-y-4">
             <SettingsInput
-              label="SMTP Host"
-              value={emailSettings.smtpHost}
-              onChange={(value) => updateEmailSetting('smtpHost', value)}
+              label="Company Name"
+              value={accountSettings.companyName}
+              onChange={(value) => updateAccountSetting('companyName', value)}
             />
 
             <SettingsInput
-              label="SMTP Port"
-              value={emailSettings.smtpPort}
-              onChange={(value) => updateEmailSetting('smtpPort', value)}
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Encryption
-            </label>
-            <select
-              value={emailSettings.encryption}
-              onChange={(e) => updateEmailSetting('encryption', e.target.value)}
-              className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
-            >
-              <option value="TLS">TLS</option>
-              <option value="SSL">SSL</option>
-            </select>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <SettingsInput
-              label="SMTP Username"
-              value={emailSettings.smtpUsername}
-              onChange={(value) => updateEmailSetting('smtpUsername', value)}
-            />
-
-            <SettingsInput
-              label="SMTP Password"
-              type="password"
-              value={emailSettings.smtpPassword}
-              onChange={(value) => updateEmailSetting('smtpPassword', value)}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <SettingsInput
-              label="Sender Name"
-              value={emailSettings.fromName}
-              onChange={(value) => updateEmailSetting('fromName', value)}
-            />
-
-            <SettingsInput
-              label="Sender Email"
+              label="Admin Email"
               type="email"
-              value={emailSettings.senderEmail}
-              onChange={(value) => updateEmailSetting('senderEmail', value)}
+              value={accountSettings.adminEmail}
+              onChange={(value) => updateAccountSetting('adminEmail', value)}
             />
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">
+                Timezone
+              </label>
+              <Select
+                value={accountSettings.timezone}
+                onChange={(value) => updateAccountSetting('timezone', value)}
+                options={TIMEZONE_OPTIONS}
+              />
+            </div>
+
+            <SettingsInput
+              label="Current Role"
+              value={roleName}
+              readOnly
+              onChange={() => {}}
+            />
+
+            <button
+              type="button"
+              disabled={savingAccount}
+              onClick={handleSaveAccount}
+              className="w-full sm:w-auto px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition-all disabled:opacity-50"
+            >
+              {savingAccount ? 'Saving...' : 'Save Changes'}
+            </button>
           </div>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              type="button"
-              disabled={savingSmtp || testingSmtp}
-              onClick={handleSaveSmtp}
-              className="px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition-all disabled:opacity-50"
-            >
-              {savingSmtp ? 'Saving...' : 'Save Changes'}
-            </button>
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-6 min-w-0">
+          <h2 className="text-lg font-semibold text-slate-900">Email Configuration</h2>
 
-            <button
-              type="button"
-              disabled={savingSmtp || testingSmtp}
-              onClick={handleTestConnection}
-              className="px-5 py-2.5 bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-200 transition-all disabled:opacity-50"
-            >
-              {testingSmtp ? 'Testing Connection...' : 'Test Connection / Send Test Email'}
-            </button>
+          <div className="mt-5 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <SettingsInput
+                label="SMTP Host"
+                value={emailSettings.smtpHost}
+                onChange={(value) => updateEmailSetting('smtpHost', value)}
+              />
+
+              <SettingsInput
+                label="SMTP Port"
+                value={emailSettings.smtpPort}
+                onChange={(value) => updateEmailSetting('smtpPort', value)}
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1">
+                Encryption
+              </label>
+              <Select
+                value={emailSettings.encryption}
+                onChange={(value) => updateEmailSetting('encryption', value)}
+                options={[
+                  { value: 'TLS', label: 'TLS' },
+                  { value: 'SSL', label: 'SSL' },
+                ]}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <SettingsInput
+                label="SMTP Username"
+                value={emailSettings.smtpUsername}
+                onChange={(value) => updateEmailSetting('smtpUsername', value)}
+              />
+
+              <SettingsInput
+                label="SMTP Password"
+                type="password"
+                value={emailSettings.smtpPassword}
+                onChange={(value) => updateEmailSetting('smtpPassword', value)}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <SettingsInput
+                label="Sender Name"
+                value={emailSettings.fromName}
+                onChange={(value) => updateEmailSetting('fromName', value)}
+              />
+
+              <SettingsInput
+                label="Sender Email"
+                type="email"
+                value={emailSettings.senderEmail}
+                onChange={(value) => updateEmailSetting('senderEmail', value)}
+              />
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
+              <button
+                type="button"
+                disabled={savingSmtp || testingSmtp}
+                onClick={handleSaveSmtp}
+                className="px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition-all disabled:opacity-50"
+              >
+                {savingSmtp ? 'Saving...' : 'Save Changes'}
+              </button>
+
+              <button
+                type="button"
+                disabled={savingSmtp || testingSmtp}
+                onClick={handleTestConnection}
+                className="px-5 py-2.5 bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-sm font-semibold hover:bg-slate-200 transition-all disabled:opacity-50"
+              >
+                {testingSmtp ? 'Testing Connection...' : 'Test Connection / Send Test Email'}
+              </button>
+
+              {testStatus && (
+                <span
+                  title={testMessage}
+                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 animate-fade-in ${
+                    testStatus === 'success'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-red-50 text-red-700'
+                  }`}
+                >
+                  {testStatus === 'success' ? (
+                    <CheckCircle2 size={13} className="shrink-0" />
+                  ) : (
+                    <AlertCircle size={13} className="shrink-0" />
+                  )}
+                  {testStatus === 'success' ? 'Success' : 'Failed'}
+                </span>
+              )}
+            </div>
+
+            {testStatus && testMessage && (
+              <p
+                className={`text-xs animate-fade-in ${
+                  testStatus === 'success' ? 'text-emerald-600' : 'text-red-600'
+                }`}
+              >
+                {testMessage}
+              </p>
+            )}
           </div>
         </div>
       </div>
@@ -2804,21 +3060,38 @@ function SettingsInput({
   readOnly = false,
   type = 'text',
 }) {
+  const [showPassword, setShowPassword] = useState(false);
+  const isPassword = type === 'password';
+
   return (
     <div>
       <label className="block text-sm font-medium text-slate-700 mb-1">
         {label}
       </label>
 
-      <input
-        type={type}
-        value={value}
-        readOnly={readOnly}
-        onChange={(e) => onChange(e.target.value)}
-        className={`w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all ${
-          readOnly ? 'bg-slate-50 text-slate-500' : 'bg-white'
-        }`}
-      />
+      <div className="relative">
+        <input
+          type={isPassword && showPassword ? 'text' : type}
+          value={value}
+          readOnly={readOnly}
+          onChange={(e) => onChange(e.target.value)}
+          className={`w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all ${
+            isPassword ? 'pr-11' : ''
+          } ${readOnly ? 'bg-slate-50 text-slate-500' : 'bg-white'}`}
+        />
+
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setShowPassword((prev) => !prev)}
+            tabIndex={-1}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+          </button>
+        )}
+      </div>
     </div>
   );
 }

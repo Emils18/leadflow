@@ -8,6 +8,7 @@ import {
   RefreshCcw,
   AlertCircle,
 } from 'lucide-react';
+import Select from '../components/Select';
 
 export default function Dashboard() {
   const [data, setData] = useState({
@@ -28,6 +29,7 @@ export default function Dashboard() {
   const [showAllActivities, setShowAllActivities] = useState(false);
   const [selectedFunnel, setSelectedFunnel] = useState(null);
   const [selectedWeeklyPoint, setSelectedWeeklyPoint] = useState(null);
+  const [funnelPeriod, setFunnelPeriod] = useState('This Month');
 
   const fetchDashboardData = async (showAll = showAllActivities) => {
     setLoading(true);
@@ -291,11 +293,16 @@ export default function Dashboard() {
               </p>
             </div>
 
-            <select className="px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-600 outline-none focus:border-blue-500">
-              <option>This Month</option>
-              <option>Last Month</option>
-              <option>Last 90 Days</option>
-            </select>
+            <Select
+              className="w-[150px]"
+              value={funnelPeriod}
+              onChange={setFunnelPeriod}
+              options={[
+                { value: 'This Month', label: 'This Month' },
+                { value: 'Last Month', label: 'Last Month' },
+                { value: 'Last 90 Days', label: 'Last 90 Days' },
+              ]}
+            />
           </div>
 
           <div className="relative h-[285px] mt-5 px-5 pb-7 pt-3">
