@@ -1,5 +1,5 @@
 import prisma from '../utils/db.js';
-import { sendMail, testSmtpConnection, getActiveSmtpConfig } from '../utils/mailer.js';
+import { sendMail, testSmtpConnection } from '../utils/mailer.js';
 import { DAILY_EMAIL_LIMIT, EMAIL_WARNING_THRESHOLD, getTodayEmailCount } from '../utils/emailQuota.js';
 import { encryptSecret, decryptSecret } from '../utils/crypto.js';
 
