@@ -8,6 +8,7 @@ import CsvImporter from './components/CsvImporter';
 import WikiGuide from './pages/WikiGuide';
 import Select from './components/Select';
 import EmailQuotaBanner from './components/EmailQuotaBanner';
+import LegalDocumentModal from './components/LegalDocumentModal';
 import { fetchEmailQuota } from './utils/emailQuota';
 import ReactDOM from 'react-dom';
 
@@ -32,6 +33,7 @@ import {
   Plus,
   Send,
   Save,
+  Scale,
   ShieldCheck,
   CheckCircle2,
   Trash2,
@@ -2705,6 +2707,7 @@ function SettingsPage({ user, roleName, showToast }) {
   const [testingSmtp, setTestingSmtp] = useState(false);
   const [testStatus, setTestStatus] = useState(null);
   const [testMessage, setTestMessage] = useState('');
+  const [legalDocKey, setLegalDocKey] = useState(null);
 
   useEffect(() => {
     const fetchCompanySettings = async () => {
@@ -3068,6 +3071,52 @@ function SettingsPage({ user, roleName, showToast }) {
           </div>
         </div>
       </div>
+
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-6 min-w-0 xl:col-span-2">
+        <div className="flex items-start gap-3">
+          <div className="h-10 w-10 rounded-xl bg-slate-50 text-slate-600 flex items-center justify-center shrink-0 border border-slate-200">
+            <Scale size={18} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-semibold text-slate-900">Legal & Compliance</h2>
+            <p className="text-sm text-slate-500 mt-1 leading-6">
+              Review LeadFlow’s Privacy Policy and Acceptable Use guidance for authorized staff.
+              Publish a public privacy policy on your company website as well when you process
+              prospect data.
+            </p>
+
+            <div className="mt-4 flex flex-col sm:flex-row gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => setLegalDocKey('privacy')}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                Privacy Policy
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setLegalDocKey('acceptableUse')}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+              >
+                Acceptable Use
+              </button>
+            </div>
+
+            <p className="mt-3 text-xs text-slate-400 leading-5">
+              Admin contact for privacy requests: {accountSettings.adminEmail || 'set Admin Email above'}.
+              These in-app documents support internal practice and are not formal legal advice.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {legalDocKey && (
+        <LegalDocumentModal
+          documentKey={legalDocKey}
+          onClose={() => setLegalDocKey(null)}
+        />
+      )}
     </div>
   );
 }
