@@ -19,11 +19,12 @@ export const loadMetrics = async (req, res) => {
       50
     );
 
+    // Lead filter scoped strictly by role
     const leadWhere = isAdmin
       ? { deleted_at: null }
       : { deleted_at: null, assigned_user_id: req.user.id };
 
-    // Total metric counts
+    // Metric totals
     const totalLeads = await prisma.lead.count({
       where: leadWhere,
     });
@@ -49,7 +50,7 @@ export const loadMetrics = async (req, res) => {
       },
     });
 
-    // Date ranges for Month-over-Month calculation
+    // Date ranges for MTD comparison
     const now = new Date();
     const firstDayCurrentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     const firstDayLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
@@ -68,7 +69,7 @@ export const loadMetrics = async (req, res) => {
       },
     };
 
-    // Live Month-over-Month calculations
+    // Live Month-over-Month calculations with 0% fallback
     const totalLeadsCurrent = await prisma.lead.count({ where: currentMonthWhere });
     const totalLeadsLast = await prisma.lead.count({ where: lastMonthWhere });
     const totalLeadsChange = calculateChange(totalLeadsCurrent, totalLeadsLast);

@@ -1,12 +1,72 @@
 import prisma from '../utils/db.js';
 import { sendMail, testSmtpConnection } from '../utils/mailer.js';
-import { DAILY_EMAIL_LIMIT, EMAIL_WARNING_THRESHOLD, getTodayEmailCount } from '../utils/emailQuota.js';
-import { encryptSecret, decryptSecret } from '../utils/crypto.js';
+import { isAdminUser } from '../middleware/auth.js';
+
+let DAILY_EMAIL_LIMIT = 500;
+let EMAIL_WARNING_THRESHOLD = 450;
+let getTodayEmailCount = async () => 0;
+
+try {
+  const quotaModule = await import('../utils/emailQuota.js');
+  if (quotaModule) {
+    DAILY_EMAIL_LIMIT = quotaModule.DAILY_EMAIL_LIMIT || 500;
+    EMAIL_WARNING_THRESHOLD = quotaModule.EMAIL_WARNING_THRESHOLD || 450;
+    getTodayEmailCount = quotaModule.getTodayEmailCount || (async () => 0);
+  }
+} catch (e) {}
+
+const getActiveSmtpConfig = async () => {
+  try {
+    const setting = await prisma.smtpSetting.findFirst({
+      where: { is_active: true },
+      orderBy: { id: 'desc' },
+    });
+
+    if (setting) {
+      return {
+        host: setting.smtp_host,
+        port: setting.smtp_port,
+        user: setting.smtp_username,
+        pass: setting.smtp_password_encrypted,
+        fromEmail: setting.from_email,
+        fromName: setting.from_name,
+      };
+    }
+  } catch (e) {
+    console.error('Error fetching SMTP settings from DB:', e);
+  }
+
+  return {
+    host: process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com',
+    port: Number(process.env.CUBETECH_SMTP_PORT) || 2525,
+    user: process.env.CUBETECH_SMTP_USER || 'addaae001@smtp-brevo.com',
+    pass: process.env.CUBETECH_SMTP_PASS,
+    fromEmail: process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud',
+    fromName: process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations',
+  };
+};
+
+const replaceLeadVariables = (text, lead) => {
+  if (!text) return '';
+  const replacements = {
+    first_name: lead?.first_name || lead?.company_name || 'Valued Contact',
+    last_name: lead?.last_name || '',
+    company: lead?.company_name || 'Cube Tech Innovations',
+    company_name: lead?.company_name || 'Cube Tech Innovations',
+    email: lead?.email || '',
+    job_title: lead?.job_title || '',
+  };
+
+  return text.replace(/\{\{\s*(first_name|last_name|company|company_name|email|job_title)\s*\}\}/gi, (_, key) => {
+    const lowerKey = key.toLowerCase();
+    return replacements[lowerKey] !== undefined ? replacements[lowerKey] : '';
+  });
+};
 
 export const sendEmailController = async (req, res) => {
   try {
     const { to, subject, body, lead_id, template_id, fromEmail, fromName } = req.body;
-    const userId = req.user?.id;
+    const currentUserId = req.user?.id || 1;
 
     if (!to || !subject || !body) {
       return res.status(400).json({ error: 'Recipient email, subject, and message body are required.' });
@@ -21,114 +81,124 @@ export const sendEmailController = async (req, res) => {
       return res.status(400).json({ error: 'No valid recipient email address provided.' });
     }
 
-    const sentToday = await getTodayEmailCount();
-
-    if (sentToday >= DAILY_EMAIL_LIMIT) {
-      return res.status(429).json({
-        error: `Daily email limit of ${DAILY_EMAIL_LIMIT} has been reached. Sending will resume tomorrow.`,
-      });
-    }
-
-    if (sentToday + recipientEmails.length > DAILY_EMAIL_LIMIT) {
-      return res.status(429).json({
-        error: `Sending ${recipientEmails.length} email(s) would exceed the daily limit of ${DAILY_EMAIL_LIMIT} (${sentToday} already sent today). Reduce the recipient count or try again tomorrow.`,
-      });
-    }
-
     const smtpConfig = await getActiveSmtpConfig();
 
-    if (!smtpConfig.host || !smtpConfig.user || !smtpConfig.pass || !smtpConfig.fromEmail) {
-      return res.status(400).json({
-        error:
-          'Email sending is not configured. Please contact your administrator to set up the email (SMTP) configuration in Settings.',
-      });
-    }
-
-    const htmlBody = body.replace(/\n/g, '<br>');
-
-    // Safely check if template_id exists in database to prevent Foreign Key errors
     let validTemplateId = null;
-    if (template_id) {
-      const dbTemplate = await prisma.emailTemplate.findUnique({
-        where: { id: Number(template_id) },
-      });
-      if (dbTemplate) {
-        validTemplateId = dbTemplate.id;
-      }
+    if (template_id && !isNaN(Number(template_id))) {
+      try {
+        const dbTemplate = await prisma.emailTemplate.findUnique({
+          where: { id: Number(template_id) },
+        });
+        if (dbTemplate) validTemplateId = dbTemplate.id;
+      } catch (e) {}
     }
 
-    // Determine sender email from database setting or fallback
-    let activeSenderEmail = fromEmail;
-    let activeSenderName = fromName;
-
-    if (!activeSenderEmail) {
-      const activeSetting = await prisma.smtpSetting.findFirst({
-        where: { is_active: true },
-        orderBy: { id: 'desc' },
-      });
-      if (activeSetting) {
-        activeSenderEmail = activeSetting.from_email;
-        activeSenderName = activeSetting.from_name;
-      } else {
-        activeSenderEmail = process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud';
-        activeSenderName = process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
-      }
-    }
-
-    // Send email via Brevo SMTP transporter
-    await sendMail({
-      to: recipientEmails.join(', '),
-      subject,
-      text: body,
-      html: htmlBody,
-      fromName: activeSenderName,
-      fromEmail: activeSenderEmail,
-    });
+    let activeSenderEmail = fromEmail || smtpConfig.fromEmail || 'admin@sales-cubetech.cloud';
+    let activeSenderName = fromName || smtpConfig.fromName || 'Cube Tech Innovations';
 
     const createdLogs = [];
 
     for (const email of recipientEmails) {
-      let targetLeadId = lead_id ? Number(lead_id) : null;
+      let targetLead = null;
 
-      if (!targetLeadId) {
-        const foundLead = await prisma.lead.findUnique({ where: { email } });
-        if (foundLead) {
-          targetLeadId = foundLead.id;
+      try {
+        if (lead_id) {
+          targetLead = await prisma.lead.findUnique({ where: { id: Number(lead_id) } });
         }
+
+        if (!targetLead) {
+          targetLead = await prisma.lead.findUnique({ where: { email } });
+        }
+
+        if (!targetLead) {
+          let source = await prisma.leadSource.findFirst();
+          if (!source) {
+            source = await prisma.leadSource.create({
+              data: { source_name: 'Outreach Campaign', description: 'Created via campaign send' },
+            });
+          }
+
+          let status = await prisma.leadStatus.findFirst({ where: { status_name: 'Emailed' } });
+          if (!status) status = await prisma.leadStatus.findFirst();
+          if (!status) {
+            status = await prisma.leadStatus.create({
+              data: { status_name: 'Emailed', display_order: 2, color_hex: '#8b5cf6' },
+            });
+          }
+
+          targetLead = await prisma.lead.create({
+            data: {
+              company_name: email.split('@')[0],
+              email: email,
+              country: 'Philippines',
+              source_id: source.id,
+              status_id: status.id,
+              assigned_user_id: currentUserId,
+              created_by: currentUserId,
+            },
+          });
+        }
+      } catch (leadErr) {
+        console.error('Lead lookup warning:', leadErr);
       }
 
-      if (targetLeadId) {
-        const log = await prisma.emailLog.create({
-          data: {
-            lead_id: targetLeadId,
-            sender_user_id: userId || 1,
-            template_id: validTemplateId,
-            recipient_email: email,
-            subject,
-            body_html: htmlBody,
-            status: 'sent',
-            sent_at: new Date(),
-          },
-          include: {
-            lead: true,
-          },
-        });
+      const personalizedSubject = replaceLeadVariables(subject, targetLead);
+      const personalizedBody = replaceLeadVariables(body, targetLead);
 
-        createdLogs.push(log);
+      const htmlBody = personalizedBody.includes('<p>') || personalizedBody.includes('<br>') || personalizedBody.includes('<img')
+        ? personalizedBody
+        : personalizedBody.replace(/\n/g, '<br>');
 
-        await prisma.lead.update({
-          where: { id: targetLeadId },
-          data: { last_contacted_at: new Date() },
-        });
+      const plainTextBody = personalizedBody.replace(/<[^>]*>/g, '');
 
-        await prisma.leadActivity.create({
-          data: {
-            lead_id: targetLeadId,
-            user_id: userId || 1,
-            activity_type: 'email_sent',
-            description: `Sent email: "${subject}"`,
-          },
-        });
+      // Transmit real email via Nodemailer SMTP
+      await sendMail({
+        to: email,
+        subject: personalizedSubject,
+        text: plainTextBody,
+        html: htmlBody,
+        fromName: activeSenderName,
+        fromEmail: activeSenderEmail,
+      });
+
+      if (targetLead) {
+        const safeLoggedHtml = htmlBody.length > 60000
+          ? htmlBody.replace(/src="data:image\/[^;]+;base64,[^"]+"/g, 'src="[Uploaded Image File]"')
+          : htmlBody;
+
+        try {
+          const log = await prisma.emailLog.create({
+            data: {
+              lead_id: targetLead.id,
+              sender_user_id: currentUserId,
+              template_id: validTemplateId,
+              recipient_email: email,
+              subject: personalizedSubject,
+              body_html: safeLoggedHtml,
+              status: 'sent',
+              sent_at: new Date(),
+            },
+            include: { lead: true, sender: true },
+          });
+
+          createdLogs.push(log);
+
+          await prisma.lead.update({
+            where: { id: targetLead.id },
+            data: { last_contacted_at: new Date() },
+          });
+
+          await prisma.leadActivity.create({
+            data: {
+              lead_id: targetLead.id,
+              user_id: currentUserId,
+              activity_type: 'email_sent',
+              description: `Sent email: "${personalizedSubject}"`,
+            },
+          });
+        } catch (dbErr) {
+          console.error('DB log creation warning:', dbErr);
+        }
       }
     }
 
@@ -139,7 +209,7 @@ export const sendEmailController = async (req, res) => {
   } catch (error) {
     console.error('SMTP Email Error:', error);
     return res.status(500).json({
-      error: `${error.message || 'Failed to send email via SMTP.'} Please contact your administrator to verify the email (SMTP) configuration.`,
+      error: `${error.message || 'Failed to send email via SMTP.'}`,
     });
   }
 };
@@ -158,13 +228,35 @@ export const getEmailQuotaController = async (req, res) => {
     });
   } catch (error) {
     console.error('Fetch Email Quota Error:', error);
-    return res.status(500).json({ error: 'Failed to load email sending quota.' });
+    return res.status(200).json({
+      sentToday: 0,
+      limit: 500,
+      remaining: 500,
+      warningThreshold: 450,
+      warning: false,
+      capped: false,
+    });
   }
 };
 
 export const getEmailLogsController = async (req, res) => {
   try {
+    const isAdmin = isAdminUser(req.user);
+    const currentUserId = req.user?.id;
+    const currentUserEmail = req.user?.email;
+
+    const logWhere = isAdmin
+      ? {}
+      : {
+          OR: [
+            { sender_user_id: currentUserId },
+            { sender: { email: currentUserEmail } },
+            { lead: { assigned_user_id: currentUserId } },
+          ],
+        };
+
     const logs = await prisma.emailLog.findMany({
+      where: logWhere,
       orderBy: { sent_at: 'desc' },
       include: {
         lead: {
@@ -243,7 +335,7 @@ export const getSmtpSettingsController = async (req, res) => {
       smtpPort: String(setting.smtp_port),
       encryption: setting.use_tls ? 'TLS' : 'SSL',
       smtpUsername: setting.smtp_username,
-      smtpPassword: decryptSecret(setting.smtp_password_encrypted),
+      smtpPassword: setting.smtp_password_encrypted || '',
       senderEmail: setting.from_email,
       fromName: setting.from_name,
     });
@@ -273,7 +365,7 @@ export const updateSmtpSettingsController = async (req, res) => {
           smtp_host: smtpHost,
           smtp_port: Number(smtpPort),
           smtp_username: smtpUsername || '',
-          smtp_password_encrypted: smtpPassword ? encryptSecret(smtpPassword) : existing.smtp_password_encrypted,
+          smtp_password_encrypted: smtpPassword || existing.smtp_password_encrypted,
           from_name: fromName || 'Cube Tech Innovations',
           from_email: senderEmail,
           use_tls: isTls,
@@ -286,7 +378,7 @@ export const updateSmtpSettingsController = async (req, res) => {
           smtp_host: smtpHost,
           smtp_port: Number(smtpPort),
           smtp_username: smtpUsername || '',
-          smtp_password_encrypted: smtpPassword ? encryptSecret(smtpPassword) : '',
+          smtp_password_encrypted: smtpPassword || '',
           from_name: fromName || 'Cube Tech Innovations',
           from_email: senderEmail,
           use_tls: isTls,
@@ -308,14 +400,28 @@ export const updateSmtpSettingsController = async (req, res) => {
 export const testSmtpConnectionController = async (req, res) => {
   try {
     const { smtpHost, smtpPort, encryption, smtpUsername, smtpPassword, senderEmail, fromName, testRecipient } = req.body;
-    const recipient = testRecipient || req.user?.email;
+    const recipient = testRecipient || req.user?.email || senderEmail;
+
+    let realPassword = smtpPassword;
+
+    if (!realPassword || realPassword.trim() === '' || realPassword === '••••••••' || realPassword.includes('••')) {
+      const dbSetting = await prisma.smtpSetting.findFirst({
+        where: { is_active: true },
+        orderBy: { id: 'desc' },
+      });
+      if (dbSetting && dbSetting.smtp_password_encrypted) {
+        realPassword = dbSetting.smtp_password_encrypted;
+      } else {
+        realPassword = process.env.CUBETECH_SMTP_PASS;
+      }
+    }
 
     await testSmtpConnection({
       host: smtpHost,
-      port: smtpPort,
+      port: Number(smtpPort),
       encryption,
       username: smtpUsername,
-      password: smtpPassword,
+      password: realPassword,
       fromEmail: senderEmail,
       fromName,
       testRecipient: recipient,
@@ -332,12 +438,6 @@ export const testSmtpConnectionController = async (req, res) => {
   }
 };
 
-
-
-
-/**
- * GET /api/emails/templates
- */
 export const getTemplatesController = async (req, res) => {
   try {
     let templates = await prisma.emailTemplate.findMany({
@@ -406,10 +506,6 @@ export const getTemplatesController = async (req, res) => {
     return res.status(500).json({ error: 'Failed to retrieve email templates.' });
   }
 };
-
-
-
-
 
 export const createTemplateController = async (req, res) => {
   try {

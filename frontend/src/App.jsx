@@ -402,6 +402,15 @@ function DashboardShell() {
   const roleName = getUserRoleName(user);
   const userInitials = getUserInitials(user, displayName);
 
+  const [toastMessage, setToastMessage] = useState('');
+  const [toastType, setToastType] = useState('success');
+
+  const showToast = (msg, type = 'success') => {
+    setToastMessage(msg);
+    setToastType(type);
+    setTimeout(() => setToastMessage(''), 4000);
+  };
+
   const allowedNavigationItems = useMemo(() => {
     return navigationItems.filter((item) => canAccessModule(user, item));
   }, [user]);
@@ -554,32 +563,27 @@ function DashboardShell() {
       return <AccessDeniedPage />;
     }
 
-   if (selectedLeadId) {
-  return (
-    <LeadDetails
-      leadId={selectedLeadId}
-      onBack={() => setSelectedLeadId(null)}
-      emailTemplates={emailTemplates}
-      senderEmail={user?.email || ''}
-      canSendEmail={hasPermission(user, 'can_send_email')}
-      onSendEmail={(historyItem) => {
-        setEmailHistory((prev) => [
-          historyItem,
-          ...prev,
-        ]);
-
-        pushNotification(
-          `Lead email saved: ${historyItem.subject}`
-        );
-      }}
-    />
-  );
-}
+    if (selectedLeadId) {
+      return (
+        <LeadDetails
+          leadId={selectedLeadId}
+          onBack={() => setSelectedLeadId(null)}
+          emailTemplates={emailTemplates}
+          senderEmail={user?.email || ''}
+          canSendEmail={hasPermission(user, 'can_send_email')}
+          onSendEmail={(historyItem) => {
+            setEmailHistory((prev) => [historyItem, ...prev]);
+            showToast(`Lead email saved: ${historyItem.subject}`);
+            loadNotifications();
+          }}
+        />
+      );
+    }
 
     if (tab === 'dashboard') return <Dashboard />;
 
     if (tab === 'leads') {
-      return <LeadList onSelectLead={(id) => setSelectedLeadId(id)} />;
+      return <LeadList onSelectLead={(id) => setSelectedLeadId(id)} showToast={showToast} />;
     }
 
     if (tab === 'import') {
@@ -587,7 +591,7 @@ function DashboardShell() {
         <CsvImporter
           onCompleted={() => {
             loadNotifications();
-            pushNotification('Lead import completed successfully.');
+            showToast('Lead import completed successfully.');
           }}
         />
       );
@@ -601,7 +605,8 @@ function DashboardShell() {
           onTemplateUsed={() => setSelectedTemplate(null)}
           onSend={(historyItem) => {
             setEmailHistory((prev) => [historyItem, ...prev]);
-            pushNotification(`Email campaign saved: ${historyItem.subject}`);
+            showToast(`Email campaign saved: ${historyItem.subject}`);
+            loadNotifications();
           }}
           user={user}
         />
@@ -613,6 +618,8 @@ function DashboardShell() {
         <EmailTemplatesPage
           templates={emailTemplates}
           setTemplates={setEmailTemplates}
+          showToast={showToast}
+          user={user}
           onUseTemplate={(template) => {
             setSelectedTemplate(template);
             openTab('campaigns');
@@ -622,15 +629,15 @@ function DashboardShell() {
     }
 
     if (tab === 'history') {
-      return <EmailHistoryPage history={emailHistory} />;
+      return <EmailHistoryPage history={emailHistory} showToast={showToast} />;
     }
 
     if (tab === 'users') {
-      return <UsersRolesPage currentUser={user} />;
+      return <UsersRolesPage currentUser={user} showToast={showToast} />;
     }
 
     if (tab === 'settings') {
-      return <SettingsPage user={user} roleName={roleName} />;
+      return <SettingsPage user={user} roleName={roleName} showToast={showToast} />;
     }
 
     return <Dashboard />;
@@ -667,34 +674,34 @@ function DashboardShell() {
       </div>
 
       <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
-            {allowedNavigationItems.map((item) => {
-        const Icon = item.icon;
-        const active = tab === item.key && !selectedLeadId;
+        {allowedNavigationItems.map((item) => {
+          const Icon = item.icon;
+          const active = tab === item.key && !selectedLeadId;
 
-        return (
-          <button
-            key={item.key}
-            type="button"
-            onClick={() => openTab(item.key)}
-            title={sidebarCollapsed ? item.label : ''}
-            className={`relative w-full flex items-center gap-3 rounded-lg text-sm font-medium transition-colors duration-150 ${
-              sidebarCollapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
-            } ${
-              active
-                ? 'bg-blue-50 text-blue-600'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-            }`}
-          >
-            {active && !sidebarCollapsed && (
-              <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-blue-600" />
-            )}
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => openTab(item.key)}
+              title={sidebarCollapsed ? item.label : ''}
+              className={`relative w-full flex items-center gap-3 rounded-lg text-sm font-medium transition-colors duration-150 ${
+                sidebarCollapsed ? 'justify-center px-0 py-3' : 'px-3 py-2.5'
+              } ${
+                active
+                  ? 'bg-blue-50 text-blue-600'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              {active && !sidebarCollapsed && (
+                <span className="absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-blue-600" />
+              )}
 
-            <Icon size={18} className="shrink-0" />
+              <Icon size={18} className="shrink-0" />
 
-            {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-          </button>
-        );
-      })}
+              {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+            </button>
+          );
+        })}
       </nav>
 
       <div className="p-3 border-t border-slate-200 space-y-3">
@@ -939,7 +946,7 @@ function DashboardShell() {
                     </div>
                   </div>
 
-                 <button
+                  <button
                     type="button"
                     onClick={() => {
                       setProfileModalOpen(true);
@@ -995,6 +1002,8 @@ function DashboardShell() {
           onClose={() => setProfileModalOpen(false)}
         />
       )}
+
+      <Toast message={toastMessage} type={toastType} onClose={() => setToastMessage('')} />
     </div>
   );
 }
@@ -1012,14 +1021,19 @@ function EmailCampaignsPage({
   const [selectedLeads, setSelectedLeads] = useState([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [showLeadPicker, setShowLeadPicker] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [success, setSuccess] = useState('');
   const [sending, setSending] = useState(false);
+  const [tagMatchIndices, setTagMatchIndices] = useState({});
+
+  const [imageMap, setImageMap] = useState({});
+  const [imageCounter, setImageCounter] = useState(1);
 
   const [form, setForm] = useState({
     to: '',
     subject: '',
     body:
-      "Hi {{first_name}},\n\nI hope this finds you well. I wanted to reach out because we've been helping companies like {{company}} significantly improve their lead generation and outreach results.\n\nWould you be open to a quick 15-minute call this week to explore how we might help?\n\nBest,\nAlex Rivera\nLeadFlow CRM",
+      "Hi {{first_name}},\n\nI hope this finds you well. I wanted to reach out because we've been helping companies like {{company}} significantly improve their lead generation and outreach results.\n\nWould you be open to a quick 15-minute call this week to explore how we might help?\n\nBest regards,\nCube Tech Innovations Team",
   });
 
   useEffect(() => {
@@ -1028,19 +1042,11 @@ function EmailCampaignsPage({
 
       try {
         const res = await fetch('/api/leads?limit=100', {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
+          headers: { Authorization: `Bearer ${token}` },
         });
 
         const data = await res.json();
-
-        const list = Array.isArray(data)
-          ? data
-          : Array.isArray(data.leads)
-            ? data.leads
-            : [];
-
+        const list = Array.isArray(data) ? data : Array.isArray(data.leads) ? data.leads : [];
         setLeads(list);
       } catch (err) {
         console.error(err);
@@ -1063,21 +1069,15 @@ function EmailCampaignsPage({
   }, [selectedTemplate, onTemplateUsed]);
 
   const updateForm = (field, value) => {
-    setForm((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
-
+    setForm((prev) => ({ ...prev, [field]: value }));
     setSuccess('');
   };
 
   const handleTemplateChange = (value) => {
     setSelectedTemplateId(value);
-
     if (!value) return;
 
     const template = templates.find((item) => String(item.id) === String(value));
-
     if (template) {
       setForm((prev) => ({
         ...prev,
@@ -1087,42 +1087,126 @@ function EmailCampaignsPage({
     }
   };
 
+  const insertAtCursorAndSelect = (textToInsert, textareaId = 'campaign_email_textarea') => {
+    const el = document.getElementById(textareaId);
+    if (el) {
+      const start = el.selectionStart || 0;
+      const end = el.selectionEnd || 0;
+      const text = el.value;
+      const newText = text.substring(0, start) + textToInsert + text.substring(end);
+      updateForm('body', newText);
+      setTimeout(() => {
+        el.focus();
+        el.setSelectionRange(start, start + textToInsert.length);
+      }, 50);
+    } else {
+      updateForm('body', form.body + textToInsert);
+    }
+  };
+
+  const handleTagSelectAndHighlight = (tag, textareaId = 'campaign_email_textarea') => {
+    const el = document.getElementById(textareaId);
+    if (!el) return;
+
+    const bodyText = el.value || '';
+    const cleanTag = tag.replace(/[{}]/g, '');
+    const regex = new RegExp(`\\{\\{\\s*${cleanTag}\\s*\\}\\}`, 'gi');
+    const matches = [];
+    let match;
+
+    while ((match = regex.exec(bodyText)) !== null) {
+      matches.push({ start: match.index, end: match.index + match[0].length });
+    }
+
+    if (matches.length === 0) {
+      insertAtCursorAndSelect(tag, textareaId);
+      return;
+    }
+
+    const currentIndex = tagMatchIndices[tag] !== undefined ? (tagMatchIndices[tag] + 1) % matches.length : 0;
+    setTagMatchIndices((prev) => ({ ...prev, [tag]: currentIndex }));
+
+    const target = matches[currentIndex];
+    el.focus();
+    el.setSelectionRange(target.start, target.end);
+  };
+
+  const handleLocalFileUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    // 2MB File Size Limiter
+    if (file.size > 2 * 1024 * 1024) {
+      alert('File size exceeds 2MB limit. Please choose a smaller image.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64Image = event.target.result;
+      const tag = `[📷 Image ${imageCounter}]`;
+      setImageCounter((prev) => prev + 1);
+      setImageMap((prev) => ({ ...prev, [tag]: base64Image }));
+      insertAtCursorAndSelect(`\n${tag}\n`);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const insertImageLink = () => {
+    const url = prompt('Enter Image Web URL (e.g. https://example.com/photo.jpg):');
+    if (url && url.trim()) {
+      const tag = `[📷 Image ${imageCounter}]`;
+      const imgHtml = `<img src="${url.trim()}" alt="Image" style="max-width: 100%; height: auto; border-radius: 8px; margin: 12px 0;" />`;
+      setImageCounter((prev) => prev + 1);
+      setImageMap((prev) => ({ ...prev, [tag]: imgHtml }));
+      insertAtCursorAndSelect(`\n${tag}\n`);
+    }
+  };
+
+  const insertButton = () => {
+    const text = prompt('Enter Button Text:', 'Book a Demo');
+    const url = prompt('Enter Button Link URL:', 'https://cubetech.cloud');
+    if (text && url) {
+      const btnHtml = `<a href="${url}" style="display: inline-block; padding: 12px 24px; background-color: #2563eb; color: #ffffff; font-weight: bold; text-decoration: none; border-radius: 8px; margin: 16px 0;">${text}</a>`;
+      insertAtCursorAndSelect(`\n${btnHtml}\n`);
+    }
+  };
+
+  const compileBodyWithImages = (bodyText) => {
+    if (!bodyText) return '';
+    let compiled = bodyText;
+    Object.keys(imageMap).forEach((tag) => {
+      const val = imageMap[tag];
+      const imgHtml = val.startsWith('<img')
+        ? val
+        : `<img src="${val}" alt="Attached Image" style="max-width: 100%; height: auto; border-radius: 8px; margin: 12px 0; display: block;" />`;
+      compiled = compiled.replaceAll(tag, imgHtml);
+    });
+    return compiled;
+  };
+
   const toggleLead = (lead) => {
     setSelectedLeads((prev) => {
       const exists = prev.some((item) => item.id === lead.id);
-
-      if (exists) {
-        return prev.filter((item) => item.id !== lead.id);
-      }
-
+      if (exists) return prev.filter((item) => item.id !== lead.id);
       return [...prev, lead];
     });
   };
 
   const applySelectedLeads = () => {
-    const emails = selectedLeads
-      .map((lead) => lead.email)
-      .filter(Boolean)
-      .join(', ');
-
-    setForm((prev) => ({
-      ...prev,
-      to: emails,
-    }));
-
+    const emails = selectedLeads.map((lead) => lead.email).filter(Boolean).join(', ');
+    setForm((prev) => ({ ...prev, to: emails }));
     setShowLeadPicker(false);
   };
 
   const createHistoryItem = (status) => ({
     id: Date.now(),
     date: new Date().toLocaleString(),
-    recipient: selectedLeads.length
-      ? `${selectedLeads.length} selected lead(s)`
-      : form.to || 'Manual recipient',
+    recipient: selectedLeads.length ? `${selectedLeads.length} selected lead(s)` : form.to || 'Manual recipient',
     email: form.to || '',
     subject: form.subject || 'Untitled Email',
     status,
-    body: form.body,
+    body: compileBodyWithImages(form.body),
   });
 
   const handleSend = async () => {
@@ -1137,6 +1221,7 @@ function EmailCampaignsPage({
     }
 
     setSending(true);
+    const compiledBody = compileBodyWithImages(form.body);
 
     try {
       const token = localStorage.getItem('lf_token');
@@ -1149,7 +1234,7 @@ function EmailCampaignsPage({
         body: JSON.stringify({
           to: form.to,
           subject: form.subject.trim(),
-          body: form.body.trim(),
+          body: compiledBody,
           template_id: selectedTemplateId || null,
         }),
       });
@@ -1170,34 +1255,29 @@ function EmailCampaignsPage({
     }
   };
 
-  const handleSaveDraft = () => {
-    if (!form.subject.trim() && !form.body.trim()) {
-      setSuccess('Please enter a subject or message before saving a draft.');
-      return;
-    }
-
-    onSend(createHistoryItem('Draft'));
-    setSuccess('Draft saved to Email History.');
-  };
+  const attachedTags = Object.keys(imageMap).filter((tag) => form.body.includes(tag));
 
   return (
-   <div>
+    <div>
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-5">
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900">
-            Email Campaigns
-          </h2>
-
-          <p className="text-sm text-slate-500 mt-1">
-            Compose and send targeted outreach to your leads
-          </p>
+          <h2 className="text-2xl font-semibold text-slate-900">Email Campaigns</h2>
+          <p className="text-sm text-slate-500 mt-1">Compose and send targeted outreach to your leads</p>
         </div>
 
         <div className="flex items-center gap-3">
           <button
             type="button"
+            onClick={() => setPreviewOpen(true)}
+            className="px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 shadow-xs"
+          >
+            <Eye size={16} className="inline mr-1.5" /> Preview HTML
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowLeadPicker(true)}
-            className="px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-all hover:-translate-y-0.5"
+            className="px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 shadow-xs"
           >
             Select Leads
           </button>
@@ -1206,7 +1286,7 @@ function EmailCampaignsPage({
             type="button"
             disabled={sending}
             onClick={handleSend}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20 disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 shadow-sm"
           >
             <Send size={16} />
             {sending ? 'Sending...' : 'Send Bulk Email'}
@@ -1215,9 +1295,7 @@ function EmailCampaignsPage({
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 max-w-3xl hover-lift">
-        <h3 className="text-base font-semibold text-slate-900 mb-5">
-          Compose Email
-        </h3>
+        <h3 className="text-base font-semibold text-slate-900 mb-5">Compose Email</h3>
 
         {success && (
           <div className="mb-4 px-4 py-3 rounded-lg bg-blue-50 border border-blue-100 text-sm text-blue-700 animate-fade-in">
@@ -1260,46 +1338,84 @@ function EmailCampaignsPage({
           </EmailLine>
         </div>
 
+        {/* HTML Format & Media Toolbar */}
         <div className="mt-6 border border-slate-200 rounded-xl overflow-hidden">
-          <div className="h-10 bg-slate-50 border-b border-slate-200 flex items-center justify-between px-4 text-slate-500">
-            <div className="flex items-center gap-4">
-              <Bold size={14} />
-              <Italic size={14} />
-              <Underline size={14} />
-              <span className="text-slate-300">|</span>
-              <AlignLeft size={14} />
-              <AlignJustify size={14} />
-              <span className="text-slate-300">|</span>
-              <span className="text-xs font-medium text-slate-500">Link</span>
+          <div className="bg-slate-50 border-b border-slate-200 p-2.5 flex flex-wrap items-center justify-between gap-2 text-slate-600">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 font-medium text-slate-700 cursor-pointer shadow-xs">
+                📁 Upload File (Max 2MB)
+                <input type="file" accept="image/*" onChange={handleLocalFileUpload} className="hidden" />
+              </label>
+
+              <button type="button" onClick={insertImageLink} className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 font-medium text-slate-700 shadow-xs">
+                📷 Image Link
+              </button>
+
+              <button type="button" onClick={insertButton} className="px-3 py-1.5 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 font-medium text-blue-600 shadow-xs">
+                🔘 Insert Button
+              </button>
             </div>
 
-            <div className="text-xs text-slate-400">
-              {'{{first_name}}'} {'{{company}}'}
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs text-slate-400 mr-1 hidden sm:inline">Select Tag:</span>
+              {['{{first_name}}', '{{company}}', '{{email}}'].map((tag) => (
+                <div key={tag} className="inline-flex items-center bg-blue-50 border border-blue-200 rounded-md overflow-hidden shadow-xs">
+                  <button
+                    type="button"
+                    onClick={() => handleTagSelectAndHighlight(tag, 'campaign_email_textarea')}
+                    className="px-2 py-0.5 text-xs font-mono font-bold text-blue-700 hover:bg-blue-100"
+                    title={`Click to select ${tag}`}
+                  >
+                    {tag}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTagSelectAndHighlight(tag, 'campaign_email_textarea')}
+                    className="px-1 py-0.5 text-[10px] text-blue-500 hover:bg-blue-100 border-l border-blue-200 font-bold"
+                    title="Find next"
+                  >
+                    🔍
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
 
           <textarea
+            id="campaign_email_textarea"
             value={form.body}
             onChange={(e) => updateForm('body', e.target.value)}
-            rows={12}
-            className="w-full p-5 resize-none outline-none text-sm text-slate-800 leading-7"
+            rows={11}
+            className="w-full p-5 resize-none outline-none text-sm text-slate-800 leading-7 font-sans"
+            placeholder="Write your email message..."
           />
+
+          {/* Visual Image Preview Strip */}
+          {attachedTags.length > 0 && (
+            <div className="p-3 bg-slate-50 border-t border-slate-200 animate-fade-in">
+              <p className="text-xs font-semibold text-slate-600 mb-2">🖼️ Attached Image Visual Preview:</p>
+              <div className="flex flex-wrap items-center gap-3">
+                {attachedTags.map((tag) => {
+                  const val = imageMap[tag];
+                  const imgSrc = val?.startsWith('<img') ? val.match(/src=["']([^"']+)["']/)?.[1] : val;
+                  return (
+                    <div key={tag} className="relative rounded-lg overflow-hidden border border-slate-200 bg-white p-1 shadow-xs flex items-center gap-2">
+                      {imgSrc && <img src={imgSrc} alt={tag} className="h-10 w-auto max-w-[80px] object-cover rounded" />}
+                      <span className="text-xs font-mono font-bold text-slate-700 pr-1">{tag}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="mt-5 flex items-center gap-3">
           <button
             type="button"
-            onClick={handleSaveDraft}
-            className="px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-all hover:-translate-y-0.5"
-          >
-            Save Draft
-          </button>
-
-          <button
-            type="button"
             disabled={sending}
             onClick={handleSend}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all hover:-translate-y-0.5 shadow-sm shadow-blue-600/20 disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 shadow-sm"
           >
             <Send size={16} />
             {sending ? 'Sending...' : 'Send Email'}
@@ -1316,11 +1432,321 @@ function EmailCampaignsPage({
           onClose={() => setShowLeadPicker(false)}
         />
       )}
+
+      {previewOpen && (
+        <EmailPreviewModal
+          subject={form.subject}
+          body={compileBodyWithImages(form.body)}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
     </div>
   );
 }
 
+function TemplateModal({ template, onSave, onClose }) {
+  const [form, setForm] = useState({
+    name: template?.name || '',
+    subject: template?.subject || '',
+    body: template?.body || '',
+  });
+  const [tagMatchIndices, setTagMatchIndices] = useState({});
+  const [imageMap, setImageMap] = useState({});
+  const [imageCounter, setImageCounter] = useState(1);
 
+  const updateForm = (field, value) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const insertAtCursorAndSelect = (textToInsert, textareaId = 'template_modal_textarea') => {
+    const el = document.getElementById(textareaId);
+    if (el) {
+      const start = el.selectionStart || 0;
+      const end = el.selectionEnd || 0;
+      const text = el.value;
+      const newText = text.substring(0, start) + textToInsert + text.substring(end);
+      updateForm('body', newText);
+      setTimeout(() => {
+        el.focus();
+        el.setSelectionRange(start, start + textToInsert.length);
+      }, 50);
+    } else {
+      updateForm('body', form.body + textToInsert);
+    }
+  };
+
+  const handleTagSelectAndHighlight = (tag, textareaId = 'template_modal_textarea') => {
+    const el = document.getElementById(textareaId);
+    if (!el) return;
+
+    const bodyText = el.value || '';
+    const cleanTag = tag.replace(/[{}]/g, '');
+    const regex = new RegExp(`\\{\\{\\s*${cleanTag}\\s*\\}\\}`, 'gi');
+    const matches = [];
+    let match;
+
+    while ((match = regex.exec(bodyText)) !== null) {
+      matches.push({ start: match.index, end: match.index + match[0].length });
+    }
+
+    if (matches.length === 0) {
+      insertAtCursorAndSelect(tag, textareaId);
+      return;
+    }
+
+    const currentIndex = tagMatchIndices[tag] !== undefined ? (tagMatchIndices[tag] + 1) % matches.length : 0;
+    setTagMatchIndices((prev) => ({ ...prev, [tag]: currentIndex }));
+
+    const target = matches[currentIndex];
+    el.focus();
+    el.setSelectionRange(target.start, target.end);
+  };
+
+  const handleLocalFileUpload = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (file.size > 2 * 1024 * 1024) {
+      alert('File size exceeds 2MB limit. Please choose a smaller image.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64Image = event.target.result;
+      const tag = `[📷 Image ${imageCounter}]`;
+      setImageCounter((prev) => prev + 1);
+      setImageMap((prev) => ({ ...prev, [tag]: base64Image }));
+      insertAtCursorAndSelect(`\n${tag}\n`);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const insertImageLink = () => {
+    const url = prompt('Enter Image Web URL (e.g. https://example.com/photo.jpg):');
+    if (url && url.trim()) {
+      const tag = `[📷 Image ${imageCounter}]`;
+      const imgHtml = `<img src="${url.trim()}" alt="Template Image" style="max-width: 100%; height: auto; border-radius: 8px; margin: 12px 0;" />`;
+      setImageCounter((prev) => prev + 1);
+      setImageMap((prev) => ({ ...prev, [tag]: imgHtml }));
+      insertAtCursorAndSelect(`\n${tag}\n`);
+    }
+  };
+
+  const insertButton = () => {
+    const text = prompt('Enter Button Text:', 'Book a Demo');
+    const url = prompt('Enter Button Link URL:', 'https://cubetech.cloud');
+    if (text && url) {
+      const btnHtml = `<a href="${url}" style="display: inline-block; padding: 12px 24px; background-color: #2563eb; color: #ffffff; font-weight: bold; text-decoration: none; border-radius: 8px; margin: 16px 0;">${text}</a>`;
+      insertAtCursorAndSelect(`\n${btnHtml}\n`);
+    }
+  };
+
+  const compileBodyWithImages = (bodyText) => {
+    if (!bodyText) return '';
+    let compiled = bodyText;
+    Object.keys(imageMap).forEach((tag) => {
+      const val = imageMap[tag];
+      const imgHtml = val.startsWith('<img')
+        ? val
+        : `<img src="${val}" alt="Attached Image" style="max-width: 100%; height: auto; border-radius: 8px; margin: 12px 0; display: block;" />`;
+      compiled = compiled.replaceAll(tag, imgHtml);
+    });
+    return compiled;
+  };
+
+  const handleSave = () => {
+    if (!form.name.trim() || !form.subject.trim() || !form.body.trim()) return;
+    onSave({
+      ...form,
+      body: compileBodyWithImages(form.body),
+    });
+  };
+
+  const attachedTags = Object.keys(imageMap).filter((tag) => form.body.includes(tag));
+
+  const modalContent = (
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-900/35 backdrop-blur-[1px]" onClick={onClose} />
+
+      <div className="relative w-full max-w-xl bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden animate-pop">
+        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <h3 className="text-lg font-semibold text-slate-900">
+            {template ? 'Edit Template' : 'Create Template'}
+          </h3>
+
+          <button type="button" onClick={onClose} className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-4">
+          <SettingsInput
+            label="Template Name"
+            value={form.name}
+            onChange={(value) => updateForm('name', value)}
+          />
+
+          <SettingsInput
+            label="Subject"
+            value={form.subject}
+            onChange={(value) => updateForm('subject', value)}
+          />
+
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <label className="block text-sm font-medium text-slate-700">Body & Elements</label>
+              <div className="flex items-center gap-2 text-xs">
+                <label className="text-blue-600 font-semibold cursor-pointer hover:underline">
+                  📁 Upload File (Max 2MB)
+                  <input type="file" accept="image/*" onChange={handleLocalFileUpload} className="hidden" />
+                </label>
+                <span className="text-slate-300">|</span>
+                <button type="button" onClick={insertImageLink} className="text-blue-600 font-semibold hover:underline">
+                  + Image Link
+                </button>
+                <span className="text-slate-300">|</span>
+                <button type="button" onClick={insertButton} className="text-blue-600 font-semibold hover:underline">
+                  + Insert Button
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 mb-2">
+              <span className="text-xs text-slate-400 mr-1">Select tag in text:</span>
+              {['{{first_name}}', '{{company}}', '{{email}}'].map((tag) => (
+                <div key={tag} className="inline-flex items-center bg-blue-50 border border-blue-200 rounded-md overflow-hidden shadow-xs">
+                  <button
+                    type="button"
+                    onClick={() => handleTagSelectAndHighlight(tag, 'template_modal_textarea')}
+                    className="px-2 py-0.5 text-xs font-mono font-bold text-blue-700 hover:bg-blue-100"
+                    title={`Click to select ${tag}`}
+                  >
+                    {tag}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleTagSelectAndHighlight(tag, 'template_modal_textarea')}
+                    className="px-1 py-0.5 text-[10px] text-blue-500 hover:bg-blue-100 border-l border-blue-200 font-bold"
+                    title="Find next"
+                  >
+                    🔍
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <textarea
+              id="template_modal_textarea"
+              value={form.body}
+              onChange={(e) => updateForm('body', e.target.value)}
+              rows={9}
+              className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 resize-none font-sans leading-relaxed"
+              placeholder="Write your email body or HTML..."
+            />
+
+            {attachedTags.length > 0 && (
+              <div className="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
+                <p className="text-[11px] font-semibold text-slate-600 mb-1.5">🖼️ Attached Image Preview:</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {attachedTags.map((tag) => {
+                    const val = imageMap[tag];
+                    const imgSrc = val?.startsWith('<img') ? val.match(/src=["']([^"']+)["']/)?.[1] : val;
+                    return (
+                      <div key={tag} className="relative rounded border border-slate-200 bg-white p-1 flex items-center gap-1.5">
+                        {imgSrc && <img src={imgSrc} alt={tag} className="h-8 w-auto max-w-[60px] object-cover rounded" />}
+                        <span className="text-[10px] font-mono font-bold text-slate-700">{tag}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSave}
+            className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700"
+          >
+            <Save size={16} />
+            {template ? 'Save Changes' : 'Create Template'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return ReactDOM.createPortal(modalContent, document.body);
+}
+
+
+
+function EmailPreviewModal({ subject, body, onClose }) {
+  const hasContent = body && body.trim().length > 0;
+
+  const renderedText = hasContent
+    ? body
+        .replace(/\{\{\s*first_name\s*\}\}/gi, 'Miguel')
+        .replace(/\{\{\s*last_name\s*\}\}/gi, 'Santos')
+        .replace(/\{\{\s*company\s*\}\}/gi, 'Harbor Brew Co.')
+        .replace(/\{\{\s*company_name\s*\}\}/gi, 'Harbor Brew Co.')
+        .replace(/\{\{\s*email\s*\}\}/gi, 'miguel@harborbrew.ph')
+    : '';
+
+  const formattedHtml = renderedText.includes('<img') || renderedText.includes('<a') || renderedText.includes('<p>') || renderedText.includes('<div')
+    ? renderedText
+    : renderedText.replace(/\n/g, '<br>');
+
+  const modalContent = (
+    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4 animate-fade-in">
+      <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-[1px]" onClick={onClose} />
+
+      <div className="relative w-full max-w-2xl bg-slate-100 rounded-2xl border border-slate-200 shadow-2xl overflow-hidden animate-pop z-10 flex flex-col max-h-[85vh]">
+        <div className="px-6 py-4 bg-white border-b border-slate-200 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2">
+            <Eye size={18} className="text-blue-600" />
+            <h3 className="text-base font-bold text-slate-900">Email Live Preview</h3>
+          </div>
+
+          <button type="button" onClick={onClose} className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="p-6 overflow-y-auto flex-1">
+          <div className="max-w-[550px] mx-auto bg-white rounded-xl border border-slate-200 p-8 shadow-sm text-slate-800 font-sans leading-relaxed">
+            <div className="pb-4 mb-6 border-b border-slate-100">
+              <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Subject Line</span>
+              <h2 className="text-lg font-bold text-slate-900 mt-1">{subject || '(No subject line)'}</h2>
+            </div>
+
+            {!hasContent ? (
+              <div className="py-12 text-center text-slate-400 text-sm">
+                <p className="font-semibold text-slate-500">No message content entered yet.</p>
+                <p className="text-xs mt-1">Start typing your message above or select an Email Template to see the live HTML preview.</p>
+              </div>
+            ) : (
+              <div
+                className="text-sm space-y-3 font-sans leading-relaxed break-words"
+                dangerouslySetInnerHTML={{ __html: formattedHtml }}
+              />
+            )}
+
+            <div className="mt-8 pt-6 border-t border-slate-100 text-center">
+              <span className="inline-block px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-xs font-bold">
+                💠 Cube Tech Innovations
+              </span>
+              <p className="text-xs text-slate-400 mt-2">Cube Tech Innovations Sales & Outreach Engine</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
+  return ReactDOM.createPortal(modalContent, document.body);
+}
 
 
 function EmailLine({ label, children, noBorder = false }) {
@@ -1445,13 +1871,14 @@ function LeadPickerModal({
 
 
 
-
-function EmailTemplatesPage({ templates, setTemplates, onUseTemplate, showToast }) {
+function EmailTemplatesPage({ templates, setTemplates, onUseTemplate, showToast, user }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState(null);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+
+  const admin = isAdminUser(user);
 
   const fetchDbTemplates = async () => {
     setLoading(true);
@@ -1586,13 +2013,15 @@ function EmailTemplatesPage({ templates, setTemplates, onUseTemplate, showToast 
             />
           </div>
 
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 shadow-sm"
-          >
-            <Plus size={16} /> Create Template
-          </button>
+          {admin && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 shadow-sm"
+            >
+              <Plus size={16} /> Create Template
+            </button>
+          )}
         </div>
       </div>
 
@@ -1613,23 +2042,25 @@ function EmailTemplatesPage({ templates, setTemplates, onUseTemplate, showToast 
                   <FileText size={18} />
                 </div>
 
-                <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all duration-200">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(template)}
-                    className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-all"
-                  >
-                    Edit
-                  </button>
+                {admin && (
+                  <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-all duration-200">
+                    <button
+                      type="button"
+                      onClick={() => openEdit(template)}
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 hover:text-blue-600 transition-all"
+                    >
+                      Edit
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => deleteTemplate(template.id)}
-                    className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-red-50 hover:text-red-500 transition-all"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
+                    <button
+                      type="button"
+                      onClick={() => deleteTemplate(template.id)}
+                      className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-red-50 hover:text-red-500 transition-all"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                )}
               </div>
 
               <h3 className="text-base font-semibold text-slate-900 mt-5">{template.name}</h3>
@@ -1694,7 +2125,7 @@ function EmailTemplatesPage({ templates, setTemplates, onUseTemplate, showToast 
         </div>
       )}
 
-      {modalOpen && (
+      {modalOpen && admin && (
         <TemplateModal
           template={editingTemplate}
           onSave={saveTemplate}
@@ -1713,316 +2144,12 @@ function EmailTemplatesPage({ templates, setTemplates, onUseTemplate, showToast 
 
 
 
-function TemplateModal({ template, onSave, onClose }) {
-  const [form, setForm] = useState({
-    name: template?.name || '',
-    subject: template?.subject || '',
-    body: template?.body || '',
-  });
-
-  const updateForm = (field, value) => {
-    setForm((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
-  };
-
-  const handleSave = () => {
-    if (!form.name.trim() || !form.subject.trim() || !form.body.trim()) return;
-    onSave(form);
-  };
-
-  const modalContent = (
-    <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-slate-900/35 backdrop-blur-[1px]"
-        onClick={onClose}
-      />
-
-      <div className="relative w-full max-w-xl bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden animate-pop">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-slate-900">
-            {template ? 'Edit Template' : 'Create Template'}
-          </h3>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="p-6 space-y-4">
-          <SettingsInput
-            label="Template Name"
-            value={form.name}
-            onChange={(value) => updateForm('name', value)}
-          />
-
-          <SettingsInput
-            label="Subject"
-            value={form.subject}
-            onChange={(value) => updateForm('subject', value)}
-          />
-
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Body
-            </label>
-
-            <textarea
-              value={form.body}
-              onChange={(e) => updateForm('body', e.target.value)}
-              rows={8}
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 resize-none"
-            />
-          </div>
-
-          <button
-            type="button"
-            onClick={handleSave}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700"
-          >
-            <Save size={16} />
-            {template ? 'Save Changes' : 'Create Template'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-
-  return ReactDOM.createPortal(modalContent, document.body);
-}
 
 
 
 
 
-function EmailHistoryPage({ history, showToast }) {
-  const [dbHistory, setDbHistory] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
-  const [date, setDate] = useState('');
-  const [status, setStatus] = useState('All Statuses');
-  const [selectedHistory, setSelectedHistory] = useState(null);
-  const [page, setPage] = useState(1);
 
-  const fetchLogs = async () => {
-    setLoading(true);
-    try {
-      const token = localStorage.getItem('lf_token');
-      const response = await fetch('/api/emails/logs', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-
-      if (response.ok) {
-        const logs = await response.json();
-        setDbHistory(logs);
-      }
-    } catch (err) {
-      console.error('Failed to fetch email logs:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchLogs();
-  }, []);
-
-  const handleExportCsv = () => {
-    if (!dbHistory.length) {
-      showToast?.('No email history available to export.', 'error');
-      return;
-    }
-
-    const headers = ['Date & Time', 'Recipient', 'Email', 'Subject', 'Status'];
-    const rows = dbHistory.map((item) => [
-      `"${item.date || ''}"`,
-      `"${item.recipient || ''}"`,
-      `"${item.email || ''}"`,
-      `"${item.subject || ''}"`,
-      `"${item.status || ''}"`,
-    ]);
-
-    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `LeadFlow_Email_History_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    showToast?.('Email history exported successfully.');
-  };
-
-  const filteredHistory = dbHistory.filter((item) => {
-    const searchValue = search.toLowerCase();
-
-    const matchesSearch =
-      (item.recipient || '').toLowerCase().includes(searchValue) ||
-      (item.email || '').toLowerCase().includes(searchValue) ||
-      (item.subject || '').toLowerCase().includes(searchValue);
-
-    const matchesStatus =
-      status === 'All Statuses' ||
-      (item.status || '').toLowerCase() === status.toLowerCase();
-
-    const matchesDate = !date || (item.date || '').includes(date);
-
-    return matchesSearch && matchesStatus && matchesDate;
-  });
-
-  const pageSize = 6;
-  const pageCount = Math.max(Math.ceil(filteredHistory.length / pageSize), 1);
-  const visibleRows = filteredHistory.slice((page - 1) * pageSize, page * pageSize);
-
-  return (
-    <div className="animate-fade-in space-y-4">
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-          <div className="relative w-full sm:w-auto">
-            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Search email history..."
-              className="w-full sm:w-[240px] pl-9 pr-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500"
-            />
-          </div>
-
-          <select
-            value={status}
-            onChange={(e) => { setStatus(e.target.value); setPage(1); }}
-            className="w-full sm:w-[150px] px-3.5 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 bg-white"
-          >
-            <option>All Statuses</option>
-            <option>Sent</option>
-            <option>Delivered</option>
-            <option>Opened</option>
-            <option>Replied</option>
-            <option>Failed</option>
-          </select>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
-        >
-          <Download size={15} /> Export CSV
-        </button>
-      </div>
-
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden max-w-5xl">
-        <div className="overflow-x-auto w-full">
-          <table className="w-full text-sm text-left min-w-[650px]">
-            <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
-              <tr>
-                <th className="px-5 py-3">Date & Time</th>
-                <th className="px-5 py-3">Recipient</th>
-                <th className="px-5 py-3">Subject</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right">Actions</th>
-              </tr>
-            </thead>
-
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan="5" className="px-5 py-10 text-center text-slate-400">
-                    Loading live email history...
-                  </td>
-                </tr>
-              ) : visibleRows.length === 0 ? (
-                <tr>
-                  <td colSpan="5" className="px-5 py-10 text-center text-slate-400">
-                    No email history found.
-                  </td>
-                </tr>
-              ) : (
-                visibleRows.map((item, index) => (
-                  <tr
-                    key={item.id}
-                    className="group animate-row border-t border-slate-100 hover:bg-slate-50/80 transition-all duration-200"
-                    style={{ animationDelay: `${index * 55}ms` }}
-                  >
-                    <td className="px-5 py-4 text-slate-500 font-mono text-xs whitespace-nowrap">{item.date}</td>
-                    <td className="px-5 py-4 font-semibold text-slate-900 whitespace-nowrap">{item.recipient} ({item.email})</td>
-                    <td className="px-5 py-4 text-slate-700 max-w-[280px] truncate">{item.subject}</td>
-                    <td className="px-5 py-4 whitespace-nowrap">
-                      <span className={`px-2.5 py-1 rounded-md border text-xs font-medium ${statusBadgeClass(item.status)}`}>
-                        {item.status}
-                      </span>
-                    </td>
-                    <td className="px-5 py-4 whitespace-nowrap text-right">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedHistory(item)}
-                        className="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 hover:bg-blue-50 transition-all duration-200"
-                      >
-                        <Eye size={14} /> View
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="px-5 py-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <p className="text-sm text-slate-500">
-            Showing <span className="font-semibold text-slate-700">{visibleRows.length}</span> of {filteredHistory.length} emails
-          </p>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page === 1}
-              onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm text-slate-600 disabled:opacity-50 hover:bg-slate-50"
-            >
-              Previous
-            </button>
-
-            {Array.from({ length: pageCount }, (_, i) => i + 1).map((item) => (
-              <button
-                key={item}
-                type="button"
-                onClick={() => setPage(item)}
-                className={`h-8 w-8 rounded-lg text-sm font-semibold ${
-                  page === item
-                    ? 'bg-blue-600 text-white'
-                    : 'border border-slate-200 text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                {item}
-              </button>
-            ))}
-
-            <button
-              type="button"
-              disabled={page >= pageCount}
-              onClick={() => setPage((prev) => Math.min(prev + 1, pageCount))}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm text-slate-600 disabled:opacity-50 hover:bg-slate-50"
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {selectedHistory && (
-        <EmailViewModal item={selectedHistory} onClose={() => setSelectedHistory(null)} />
-      )}
-    </div>
-  );
-}
 
 
 
@@ -2630,21 +2757,24 @@ function ResetPasswordModal({ user, showToast, onClose }) {
 }
 
 
+
+
 function SettingsPage({ user, roleName, showToast }) {
   const [accountSettings, setAccountSettings] = useState({
-    companyName: 'LeadFlow Inc.',
-    adminEmail: user?.email || 'alex@leadflow.io',
-    timezone: 'UTC-5 (Eastern Time)',
+    companyName: 'Cube Tech Innovations',
+    adminEmail: user?.email || 'admin@sales-cubetech.cloud',
+    timezone: 'UTC+8 — Singapore / China',
   });
 
   const [emailSettings, setEmailSettings] = useState({
     smtpHost: 'smtp-relay.brevo.com',
     smtpPort: '2525',
     encryption: 'TLS',
-    smtpUsername: '',
+    smtpUsername: 'addaae001@smtp-brevo.com',
     smtpPassword: '',
-    senderEmail: user?.email || 'act.cminguito@gmail.com',
+    senderEmail: 'admin@sales-cubetech.cloud',
     fromName: 'Cube Tech Innovations',
+    logoUrl: 'https://crm.cubetech.cloud/logo.png',
   });
 
   const [saved, setSaved] = useState('');
@@ -2666,6 +2796,7 @@ function SettingsPage({ user, roleName, showToast }) {
             setEmailSettings((prev) => ({
               ...prev,
               ...data,
+              senderEmail: data.senderEmail || 'admin@sales-cubetech.cloud',
             }));
           }
         }
@@ -2873,6 +3004,13 @@ function SettingsPage({ user, roleName, showToast }) {
             />
           </div>
 
+          <SettingsInput
+            label="Company Logo Image URL"
+            value={emailSettings.logoUrl}
+            onChange={(value) => updateEmailSetting('logoUrl', value)}
+            placeholder="https://crm.cubetech.cloud/logo.png"
+          />
+
           <div className="flex flex-wrap items-center gap-3 pt-2">
             <button
               type="button"
@@ -2897,11 +3035,6 @@ function SettingsPage({ user, roleName, showToast }) {
     </div>
   );
 }
-
-
-
-
-
 
 
 
