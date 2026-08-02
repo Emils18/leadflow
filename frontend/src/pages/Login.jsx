@@ -14,6 +14,7 @@ import {
   Eye,
   EyeOff,
 } from 'lucide-react';
+import LegalDocumentModal from '../components/LegalDocumentModal';
 
 export default function Login() {
   const { login } = useAuth();
@@ -25,6 +26,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
 
   const [forgotModalOpen, setForgotModalOpen] = useState(false);
+  const [legalDocKey, setLegalDocKey] = useState(null);
 
   const [emailFocused, setEmailFocused] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
@@ -270,15 +272,40 @@ export default function Login() {
             </button>
           </form>
 
-          {/* <div className="mt-8 text-xs text-slate-400">
-            Demo account:
-            <span className="ml-1 font-semibold text-slate-500">emelio@cubetech.com / admin123</span>
-          </div> */}
+          <p className="mt-6 text-xs text-slate-500 leading-5">
+            By signing in, you confirm you are an authorized CubeTech user and will use LeadFlow only
+            for approved lead management and outreach.
+          </p>
+
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
+            <button
+              type="button"
+              onClick={() => setLegalDocKey('privacy')}
+              className="text-blue-600 hover:text-blue-700 font-medium"
+            >
+              Privacy Policy
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => setLegalDocKey('acceptableUse')}
+              className="text-blue-600 hover:text-blue-700 font-medium"
+            >
+              Acceptable Use
+            </button>
+          </div>
         </div>
       </div>
 
       {forgotModalOpen && (
         <ForgotPasswordModal onClose={() => setForgotModalOpen(false)} />
+      )}
+
+      {legalDocKey && (
+        <LegalDocumentModal
+          documentKey={legalDocKey}
+          onClose={() => setLegalDocKey(null)}
+        />
       )}
     </div>
   );
