@@ -1,98 +1,63 @@
-<<<<<<< HEAD
 # LeadFlow CRM
 
 LeadFlow CRM is a web-based Customer Relationship Management system for managing leads, users, roles, lead activities, email campaigns, email templates, and email history.
 
 ---
 
-## Tech Stack
+# Tech Stack
 
-### Frontend
+## Frontend
+
 - React.js
 - Vite
 - Tailwind CSS
 
-### Backend
+## Backend
+
 - Node.js
 - Express.js
 - Prisma ORM
 - JWT Authentication
 
-### Database
+## Database
+
 - MySQL
 - XAMPP for local MySQL server
 - phpMyAdmin for database import and management
 
-### Version Control
+## Version Control
+
 - Git
 - GitHub
 
 ---
 
-## Required Software
+# Required Software
 
 Before running the project, install the following:
 
 - Node.js
 - Git
 - XAMPP
-- VS Code or any code editor
+- VS Code (or any preferred code editor)
 
 ---
 
-## Local Services Used
+# Local Services Used
 
 - XAMPP MySQL is used as the local database server.
-- phpMyAdmin is used to import the database file.
-- Backend runs on Node.js and Express.
+- phpMyAdmin is used to import the database.
+- Backend runs on Node.js + Express.
 - Frontend runs on Vite.
-- No cron job is currently required.
-- No PM2 is currently used for local development.
-- SMTP/email provider is still pending final decision.
+- No cron jobs are currently required.
+- No PM2 is used during local development.
+- SMTP provider can be configured through the Email Configuration module.
 
 ---
 
-## Project Folder Structure
+# Project Folder Structure
 
 ```text
-=======
-LeadFlow CRM
-LeadFlow CRM is a web-based Customer Relationship Management system for managing leads, users, roles, lead activities, email campaigns, email templates, and email history.
-
-Tech Stack
-Frontend
-React.js
-Vite
-Tailwind CSS
-Backend
-Node.js
-Express.js
-Prisma ORM
-JWT Authentication
-Database
-MySQL
-XAMPP for local MySQL server
-phpMyAdmin for database import and management
-Version Control
-Git
-GitHub
-Required Software
-Before running the project, install the following:
-
-Node.js
-Git
-XAMPP
-VS Code or any code editor
-Local Services Used
-XAMPP MySQL is used as the local database server.
-phpMyAdmin is used to import the database file.
-Backend runs on Node.js and Express.
-Frontend runs on Vite.
-No cron job is currently required.
-No PM2 is currently used for local development.
-SMTP/email provider is still pending final decision.
-Project Folder Structure
->>>>>>> 1f4126a (set-up of leadFlow)
 leadflow/
 ├── backend/
 │   ├── prisma/
@@ -117,21 +82,20 @@ leadflow/
 │
 ├── leadflow_crm.sql
 └── README.md
-<<<<<<< HEAD
 ```
 
 ---
 
-## How to Run the Project Locally
+# How to Run the Project Locally
 
-### 1. Clone the Repository
+## 1. Clone the Repository
 
 ```bash
 git clone https://github.com/cubetech-devs/crm.git
 cd crm
 ```
 
-If using the personal repository:
+Or using the personal repository:
 
 ```bash
 git clone https://github.com/Emils18/leadflow.git
@@ -140,19 +104,16 @@ cd leadflow
 
 ---
 
-### 2. Start XAMPP
+## 2. Start XAMPP
 
-Open **XAMPP Control Panel** and start:
+Open the XAMPP Control Panel and start:
 
-```text
-Apache
-MySQL
-```
+- Apache
+- MySQL
 
-Apache is needed to access phpMyAdmin.  
-MySQL is needed for the database server.
+Apache is required for phpMyAdmin.
 
-Open phpMyAdmin in the browser:
+Open phpMyAdmin:
 
 ```text
 http://localhost/phpmyadmin
@@ -160,63 +121,23 @@ http://localhost/phpmyadmin
 
 ---
 
-### 3. Create and Import Database
+## 3. Create and Import Database
 
-In phpMyAdmin:
-
-1. Click **New**
-2. Create a database named:
+Create a database named:
 
 ```text
 leadflow_crm
 ```
 
-3. Click the newly created database.
-4. Go to **Import**.
-5. Choose the file:
+Import:
 
 ```text
 leadflow_crm.sql
 ```
 
-6. Click **Import**.
-
-After importing, the database should contain tables such as:
+The database should contain tables such as:
 
 ```text
-=======
-How to Run the Project Locally
-1. Clone the Repository
-git clone https://github.com/cubetech-devs/crm.git
-cd crm
-If using the personal repository:
-
-git clone https://github.com/Emils18/leadflow.git
-cd leadflow
-2. Start XAMPP
-Open XAMPP Control Panel and start:
-
-Apache
-MySQL
-Apache is needed to access phpMyAdmin. MySQL is needed for the database server.
-
-Open phpMyAdmin in the browser:
-
-http://localhost/phpmyadmin
-3. Create and Import Database
-In phpMyAdmin:
-
-Click New
-Create database name:
-leadflow_crm
-Click the newly created database.
-Go to Import
-Choose the file:
-leadflow_crm.sql
-Click Import
-After importing, the database should contain tables such as:
-
->>>>>>> 1f4126a (set-up of leadFlow)
 users
 roles
 leads
@@ -229,21 +150,18 @@ email_templates
 email_logs
 campaign_recipients
 smtp_settings
-<<<<<<< HEAD
 ```
 
 ---
 
-## Backend Setup
-
-Open a terminal:
+# Backend Setup
 
 ```bash
 cd backend
 npm install
 ```
 
-Create a `.env` file inside the `backend` folder:
+Create a `.env` file:
 
 ```env
 PORT=5000
@@ -251,27 +169,20 @@ DATABASE_URL="mysql://root:@localhost:3306/leadflow_crm"
 JWT_SECRET="temporary_signing_secret_for_jwt_leadflow"
 ```
 
-Important:
-
-```text
-Do not upload the real .env file to GitHub.
-Do not include real passwords or SMTP credentials in GitHub.
-```
-
 Generate Prisma Client:
 
 ```bash
 npx prisma generate
 ```
 
-If the database was not imported and you want to use migrations instead:
+If using migrations:
 
 ```bash
 npx prisma migrate dev
 npx prisma db seed
 ```
 
-Start the backend server:
+Run the backend:
 
 ```bash
 npm run dev
@@ -285,9 +196,7 @@ http://localhost:5000
 
 ---
 
-## Frontend Setup
-
-Open another terminal:
+# Frontend Setup
 
 ```bash
 cd frontend
@@ -301,7 +210,7 @@ Frontend URL:
 http://localhost:5173
 ```
 
-Open the system in the browser:
+Open:
 
 ```text
 http://localhost:5173
@@ -309,61 +218,18 @@ http://localhost:5173
 
 ---
 
-## Login Account
+# Login Account
 
-=======
-4. Setup Backend
-Open terminal:
-
-cd backend
-npm install
-Create a .env file inside the backend folder:
-
-PORT=5000
-DATABASE_URL="mysql://root:@localhost:3306/leadflow_crm"
-JWT_SECRET="temporary_signing_secret_for_jwt_leadflow"
-Important:
-
-Do not upload the real .env file to GitHub.
-Do not include real passwords or SMTP credentials in GitHub.
-Generate Prisma Client:
-
-npx prisma generate
-If database was not imported and you want to use migrations instead:
-
-npx prisma migrate dev
-npx prisma db seed
-Start the backend server:
-
-npm run dev
-Backend URL:
-
-http://localhost:5000
-5. Setup Frontend
-Open another terminal:
-
-cd frontend
-npm install
-npm run dev
-Frontend URL:
-
-http://localhost:5173
-Open the system in the browser:
-
-http://localhost:5173
-Login Account
->>>>>>> 1f4126a (set-up of leadFlow)
-Use the seeded/admin account from the database.
+Use the seeded administrator account.
 
 Example:
 
-<<<<<<< HEAD
 ```text
 Email: emelio@cubetech.com
 Password: admin123
 ```
 
-If the login account does not work, check the `users` table in phpMyAdmin or run the seed command again:
+If the account does not exist:
 
 ```bash
 cd backend
@@ -372,81 +238,74 @@ npx prisma db seed
 
 ---
 
-## Main Features
+# Main Features
 
-- JWT login authentication
+- JWT Authentication
+- Remember Me
+- Forgot Password
+- Reset Password
 - Dashboard
-- Lead management
-- Add lead
-- Edit lead
-- Lead details
-- Notes and activity timeline
-- CSV/Excel lead import
-- Duplicate checking
-- Email Campaigns UI
-- Email Templates UI
-- Email History UI
+- Lead Management
+- Add Lead
+- Edit Lead
+- Lead Details
+- Lead Timeline
+- Lead Notes
+- CSV Import
+- Duplicate Detection
+- Email Campaigns
+- Email Templates
+- Email History
 - Users & Roles
-- Admin and Staff role access
-- Settings page
+- Notifications
+- Manage Profile
+- Email Configuration
+- Responsive Desktop / Tablet / Mobile
 
 ---
 
-## Admin and Staff Access
+# Administrator Access
 
-### Admin
+Administrators can access:
 
-Admin can access and manage:
-
-```text
-=======
-Email: emilio@cubetech.com
-Password: admin123
-If the login account does not work, check the users table in phpMyAdmin or run the seed command again:
-
-cd backend
-npx prisma db seed
-Main Features
-JWT login authentication
-Dashboard
-Lead management
-Add lead
-Edit lead
-Lead details
-Notes and activity timeline
-CSV/Excel lead import
-Duplicate checking
-Email Campaigns UI
-Email Templates UI
-Email History UI
-Users & Roles
-Admin and Staff role access
-Settings page
-Admin and Staff Access
-Admin
-Admin can access and manage:
-
->>>>>>> 1f4126a (set-up of leadFlow)
-Dashboard
-Leads
-Import Leads
-Email Campaigns
-Email Templates
-Email History
-Users & Roles
-Settings
-<<<<<<< HEAD
-```
-
-### Staff
-
-Staff access is limited based on role permissions. Staff should only access assigned work such as assigned leads, their own activities, and their own email records.
+- Dashboard
+- Leads
+- Import Leads
+- Email Campaigns
+- Email Templates
+- Email History
+- Users & Roles
+- Email Configuration
+- Settings
+- Notifications
+- Manage Profile
 
 ---
 
-## Environment Variables
+# Staff Access
 
-Backend `.env` example:
+Staff users can access:
+
+- Dashboard
+- Leads
+- Email Campaigns
+- Email Templates
+- Email History
+- Notifications
+- Manage Profile
+
+Staff users cannot access:
+
+- Users & Roles
+- Email Configuration
+- SMTP Settings
+- System Settings
+
+---
+
+# Environment Variables
+
+Example:
 
 ```env
 PORT=5000
@@ -454,38 +313,25 @@ DATABASE_URL="mysql://root:@localhost:3306/leadflow_crm"
 JWT_SECRET="temporary_signing_secret_for_jwt_leadflow"
 ```
 
-Future SMTP setup example:
+Example SMTP configuration:
 
 ```env
-=======
-Staff
-Staff access is limited based on role permissions. Staff should only access assigned work such as assigned leads, their own activities, and their own email records.
-
-Environment Variables
-Backend .env example:
-
-PORT=5000
-DATABASE_URL="mysql://root:@localhost:3306/leadflow_crm"
-JWT_SECRET="temporary_signing_secret_for_jwt_leadflow"
-Future SMTP setup example:
-
->>>>>>> 1f4126a (set-up of leadFlow)
-SMTP_HOST="smtp.gmail.com"
-SMTP_PORT=465
-SMTP_SECURE=true
-SMTP_USER="your_email@gmail.com"
-SMTP_PASS="your_google_app_password"
-SMTP_FROM_NAME="LeadFlow CRM"
-<<<<<<< HEAD
+CUBETECH_SMTP_HOST=smtp-relay.brevo.com
+CUBETECH_SMTP_PORT=2525
+CUBETECH_SMTP_SECURE=tls
+CUBETECH_SMTP_USER=your_username
+CUBETECH_SMTP_PASS=your_password
+CUBETECH_SMTP_FROM=your_email@example.com
+CUBETECH_SMTP_FROM_NAME="Cube Tech Innovations"
 ```
 
-SMTP is currently pending final decision.
+> **Important:** Never commit real SMTP credentials or `.env` files to GitHub.
 
 ---
 
-## Common Commands
+# Common Commands
 
-### Backend
+## Backend
 
 ```bash
 cd backend
@@ -493,7 +339,7 @@ npm install
 npm run dev
 ```
 
-### Frontend
+## Frontend
 
 ```bash
 cd frontend
@@ -501,118 +347,79 @@ npm install
 npm run dev
 ```
 
-### Prisma
+## Prisma
 
 ```bash
-=======
-SMTP is currently pending final decision.
-
-Common Commands
-Backend
-cd backend
-npm install
-npm run dev
-Frontend
-cd frontend
-npm install
-npm run dev
-Prisma
->>>>>>> 1f4126a (set-up of leadFlow)
 cd backend
 npx prisma generate
 npx prisma migrate dev
 npx prisma db seed
-<<<<<<< HEAD
 ```
 
 ---
 
-## Production Notes
+# Production Notes
 
 For production deployment:
 
-- Use a hosted MySQL database instead of local XAMPP.
-- Set real environment variables on the server.
-- Build the frontend using:
+- Use a hosted MySQL database instead of XAMPP.
+- Configure environment variables securely.
+- Build the frontend:
 
 ```bash
 cd frontend
 npm run build
 ```
 
-- Deploy the backend on a Node.js hosting/server.
-- PM2 can be used later to keep the backend running continuously.
-- SMTP/email provider should be configured after final decision.
+- Deploy the backend to a Node.js server.
+- PM2 may be used in production.
+- Configure SMTP credentials through the Email Configuration page.
 
 ---
 
-## External Services
+# External Services
 
-Currently required:
+Currently used:
 
-```text
-=======
-Production Notes
-For production deployment:
-
-Use a hosted MySQL database instead of local XAMPP.
-Set real environment variables on the server.
-Build the frontend using:
-cd frontend
-npm run build
-Deploy the backend on a Node.js hosting/server.
-PM2 can be used later to keep the backend running continuously.
-SMTP/email provider should be configured after final decision.
-External Services
-Currently required:
-
->>>>>>> 1f4126a (set-up of leadFlow)
-XAMPP MySQL
-phpMyAdmin
-Prisma ORM
-Node.js
-Vite development server
-<<<<<<< HEAD
-```
+- XAMPP MySQL
+- phpMyAdmin
+- Prisma ORM
+- Node.js
+- Vite
+- Brevo SMTP
 
 Not currently used:
 
-```text
-=======
-Not currently used:
-
->>>>>>> 1f4126a (set-up of leadFlow)
-Cron job
-PM2
-SMTP provider
-Cloud storage
-Payment gateway
-<<<<<<< HEAD
-```
+- Cron Jobs
+- Cloud Storage
+- Payment Gateway
 
 ---
 
-## Notes for Deployment
+# Deployment Checklist
 
-XAMPP is only used for local development.  
-For production, use a proper hosted MySQL database and server environment.
+Before deployment:
 
-Before deployment, make sure:
+1. Configure backend `.env`.
+2. Import or migrate the database.
+3. Generate the Prisma Client.
+4. Update frontend API URLs.
+5. Configure SMTP credentials.
+6. Verify email sending through the Email Configuration page.
 
-```text
-=======
-Notes for Deployment
-XAMPP is only used for local development. For production, use a proper hosted MySQL database and server environment.
+---
 
-Before deployment, make sure:
+# Notes
 
->>>>>>> 1f4126a (set-up of leadFlow)
-1. Backend .env is configured.
-2. Database is imported or migrated.
-3. Prisma Client is generated.
-4. Frontend API URLs point to the deployed backend.
-5. SMTP provider is finalized if email sending is required.
-<<<<<<< HEAD
-```
-=======
->>>>>>> 1f4126a (set-up of leadFlow)
+- XAMPP is intended only for local development.
+- Production should use a managed MySQL server.
+- Email sending is supported through SMTP configuration.
+- The Email Configuration page includes:
+  - SMTP Host
+  - SMTP Port
+  - Encryption (SSL/TLS)
+  - SMTP Username
+  - SMTP Password
+  - Sender Email
+  - Sender Name
+  - Test Connection / Send Test Email
