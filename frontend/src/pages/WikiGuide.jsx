@@ -1,5 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, Lightbulb, AlertTriangle, Eye, Edit3, Trash2 } from 'lucide-react';
 import './WikiGuide.css';
+
+function renderIcon(icon, size = 16) {
+  if (typeof icon === 'string') return icon;
+  const Icon = icon;
+  return <Icon size={size} />;
+}
 
 const wikiImageModules = import.meta.glob('../assets/wiki/**/*.{png,jpg}', {
   eager: true,
@@ -88,7 +95,7 @@ function FeatureGrid({ items, cols = 3 }) {
     <div className={`wiki-grid ${cols === 2 ? 'wiki-cols-2' : ''}`}>
       {items.map((item) => (
         <div className="wiki-feature" key={item.title}>
-          <div className="wiki-fi">{item.icon}</div>
+          <div className="wiki-fi">{renderIcon(item.icon, 14)}</div>
           <h4>{item.title}</h4>
           <p>{item.desc}</p>
         </div>
@@ -196,8 +203,8 @@ function QAList({ items }) {
 function Callout({ type, icon, children }) {
   return (
     <div className={`wiki-callout wiki-${type}`}>
-      <span className="wiki-ci">{icon}</span>
-      <span>{renderRich(children)}</span>
+      <span className="wiki-ci">{renderIcon(icon, 15)}</span>
+      <span>{typeof children === 'string' ? renderRich(children) : children}</span>
     </div>
   );
 }
@@ -239,33 +246,6 @@ const SECTIONS = [
     ),
   },
   {
-    id: 'login',
-    group: 'Getting Started',
-    icon: '→',
-    title: 'Logging In',
-    tag: 'all',
-    keywords: 'login sign in password remember me forgot password',
-    images: { both: [{ src: 'admin/admin-slide04-21.png', caption: 'Sign-in screen' }] },
-    lead: 'LeadFlow opens on a secure sign-in screen. Administrators and Staff use the same login page — access level is determined by the account.',
-    render: () => (
-      <>
-        <WikiCard>
-          <StepsList
-            items={[
-              'Enter your registered **Email Address**.',
-              'Enter your **Password**.',
-              'Optionally check **"Remember me"** to stay signed in.',
-              'Select **"Sign in to LeadFlow."**',
-            ]}
-          />
-        </WikiCard>
-        <Callout type="tip" icon="💡">
-          Forgot your password? Use the **"Forgot password?"** link on the sign-in form to reset it.
-        </Callout>
-      </>
-    ),
-  },
-  {
     id: 'dashboard',
     group: 'Getting Started',
     icon: '▦',
@@ -291,7 +271,7 @@ const SECTIONS = [
             ['Recent Activity', 'System-wide', 'My activity', 'Latest actions with user, change, and timestamp. Admins get "View all" for the full log.'],
           ]}
         />
-        <Callout type="tip" icon="💡">
+        <Callout type="tip" icon={Lightbulb}>
           **Admin tip:** the Recent Activity feed is a live, system-wide audit trail — useful for confirming imports, conversions, and note updates across the whole team.
         </Callout>
       </>
@@ -341,12 +321,13 @@ const SECTIONS = [
         <FeatureGrid
           cols={2}
           items={[
-            { icon: '👁', title: 'View', desc: 'Opens the full read-only Lead Details page with contact info, business info, CRM details, timeline, and notes.' },
-            { icon: '✏', title: 'Edit', desc: 'Opens the Edit Lead modal — the same form used to add a lead, pre-filled with current values.' },
+            { icon: Eye, title: 'View', desc: 'Opens the full read-only Lead Details page with contact info, business info, CRM details, timeline, and notes.' },
+            { icon: Edit3, title: 'Edit', desc: 'Opens the Edit Lead modal — the same form used to add a lead, pre-filled with current values.' },
           ]}
         />
-        <Callout type="warn" icon="⚠️">
-          **🗑 Delete** removes the lead after a confirmation prompt, and is permanent. Always confirm the lead is no longer needed before removing it.
+        <Callout type="warn" icon={AlertTriangle}>
+          <Trash2 size={13} className="inline -mt-0.5 mr-1" />
+          <b>Delete</b> removes the lead after a confirmation prompt, and is permanent. Always confirm the lead is no longer needed before removing it.
         </Callout>
       </>
     ),
@@ -368,7 +349,7 @@ const SECTIONS = [
         { src: 'staff/staff-slide08-8.png', caption: 'Edit Lead form' },
       ],
     },
-    lead: 'Select "Add Lead" from the Leads page to open the intake form, organized into four sections. The same form — pre-filled — opens when you select the ✏ Edit icon on an existing lead.',
+    lead: 'Select "Add Lead" from the Leads page to open the intake form, organized into four sections. The same form — pre-filled — opens when you select the Edit icon on an existing lead.',
     render: () => (
       <>
         <WikiCard>
@@ -390,7 +371,7 @@ const SECTIONS = [
             'Select "Save Lead" (new) or "Save Updates" (edit) to apply your changes.',
           ]}
         />
-        <Callout type="tip" icon="💡">
+        <Callout type="tip" icon={Lightbulb}>
           {'Fields marked with an asterisk are required — Company Name, Email Address, City, and Country are the most common ones people miss.'}
         </Callout>
       </>
@@ -414,7 +395,7 @@ const SECTIONS = [
         { src: 'staff/staff-slide10-7.png', caption: 'Contact, CRM details & notes' },
       ],
     },
-    lead: 'Clicking the 👁 View icon opens the full Lead Details page for that record — name, role & company, Status and Interest badges, and a "Send Email" button that launches a pre-addressed Compose Email.',
+    lead: 'Clicking the View icon opens the full Lead Details page for that record — name, role & company, Status and Interest badges, and a "Send Email" button that launches a pre-addressed Compose Email.',
     render: () => (
       <WikiTable
         columns={[{ label: 'Panel', width: 200 }, { label: 'Contents' }]}
@@ -632,7 +613,7 @@ const SECTIONS = [
     lead: '"Users & Roles" is an Admin-only sidebar section for managing who has access to LeadFlow, and at what level. It works alongside the Assigned To field on each lead, which routes records to specific Staff members.',
     render: () => (
       <>
-        <Callout type="tip" icon="💡">
+        <Callout type="tip" icon={Lightbulb}>
           The top of the page summarizes team size by role — for example, **"2 Members · 1 Administrator · 1 Staff Member."**
         </Callout>
         <SubHead>Add User</SubHead>
@@ -688,7 +669,7 @@ const SECTIONS = [
             [{ mono: true, text: 'Sender Email / Name' }, 'The address and display name recipients will see as the sender.'],
           ]}
         />
-        <Callout type="warn" icon="⚠️">
+        <Callout type="warn" icon={AlertTriangle}>
           Only configure these fields with values provided by your mail-server administrator, then confirm with **Test Connection / Send Test Email** before relying on bulk campaigns. Select "Save Changes" under each card to apply updates.
         </Callout>
       </>
@@ -697,7 +678,7 @@ const SECTIONS = [
   {
     id: 'notifications',
     group: 'Your Account',
-    icon: '🔔',
+    icon: Bell,
     title: 'Notifications',
     tag: 'all',
     keywords: 'notifications bell refresh updates',
@@ -898,7 +879,7 @@ export default function WikiGuide({ user, onBack }) {
                     className={`wiki-nav-item ${activeId === item.id ? 'active' : ''}`}
                     onClick={() => handleNavClick(item.id)}
                   >
-                    <span className="wiki-nav-icon">{item.icon}</span>
+                    <span className="wiki-nav-icon">{renderIcon(item.icon, 14)}</span>
                     <span className="wiki-nav-item-label">{item.title}</span>
                   </button>
                 ))}
@@ -992,7 +973,7 @@ export default function WikiGuide({ user, onBack }) {
               }}
             >
               <div className="wiki-section-head">
-                <div className="wiki-section-icon">{s.icon}</div>
+                <div className="wiki-section-icon">{renderIcon(s.icon, 18)}</div>
                 <div>
                   <div className="wiki-section-eyebrow">{s.group}</div>
                   <h2>{s.title}</h2>
