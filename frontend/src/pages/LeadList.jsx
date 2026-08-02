@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import AddLeadModal from '../components/AddLeadModal';
 import EditLeadModal from '../components/EditLeadModal';
+import Select from '../components/Select';
 
 const getLeadDisplayName = (lead) => {
   const contactName = `${lead?.first_name || ''} ${
@@ -497,30 +498,19 @@ export default function LeadList({
             />
           </div>
 
-          <select
+          <Select
+            className="w-full min-w-0"
             value={statusId}
-            onChange={(event) =>
-              setStatusId(
-                event.target.value
-              )
-            }
-            className="w-full min-w-0 px-3 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-          >
-            <option value="">
-              All Statuses
-            </option>
-
-            {aux.statuses.map(
-              (status) => (
-                <option
-                  key={status.id}
-                  value={status.id}
-                >
-                  {status.status_name}
-                </option>
-              )
-            )}
-          </select>
+            onChange={setStatusId}
+            placeholder="All Statuses"
+            options={[
+              { value: '', label: 'All Statuses' },
+              ...aux.statuses.map((status) => ({
+                value: status.id,
+                label: status.status_name,
+              })),
+            ]}
+          />
         </div>
 
         <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">

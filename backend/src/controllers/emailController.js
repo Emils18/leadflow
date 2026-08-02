@@ -1,5 +1,7 @@
 import prisma from '../utils/db.js';
-import { sendMail, testSmtpConnection } from '../utils/mailer.js';
+import { sendMail, testSmtpConnection, getActiveSmtpConfig } from '../utils/mailer.js';
+import { DAILY_EMAIL_LIMIT, EMAIL_WARNING_THRESHOLD, getTodayEmailCount } from '../utils/emailQuota.js';
+import { encryptSecret, decryptSecret } from '../utils/crypto.js';
 
 export const sendEmailController = async (req, res) => {
   try {
@@ -17,6 +19,29 @@ export const sendEmailController = async (req, res) => {
 
     if (recipientEmails.length === 0) {
       return res.status(400).json({ error: 'No valid recipient email address provided.' });
+    }
+
+    const sentToday = await getTodayEmailCount();
+
+    if (sentToday >= DAILY_EMAIL_LIMIT) {
+      return res.status(429).json({
+        error: `Daily email limit of ${DAILY_EMAIL_LIMIT} has been reached. Sending will resume tomorrow.`,
+      });
+    }
+
+    if (sentToday + recipientEmails.length > DAILY_EMAIL_LIMIT) {
+      return res.status(429).json({
+        error: `Sending ${recipientEmails.length} email(s) would exceed the daily limit of ${DAILY_EMAIL_LIMIT} (${sentToday} already sent today). Reduce the recipient count or try again tomorrow.`,
+      });
+    }
+
+    const smtpConfig = await getActiveSmtpConfig();
+
+    if (!smtpConfig.host || !smtpConfig.user || !smtpConfig.pass || !smtpConfig.fromEmail) {
+      return res.status(400).json({
+        error:
+          'Email sending is not configured. Please contact your administrator to set up the email (SMTP) configuration in Settings.',
+      });
     }
 
     const htmlBody = body.replace(/\n/g, '<br>');
@@ -95,7 +120,27 @@ export const sendEmailController = async (req, res) => {
     });
   } catch (error) {
     console.error('SMTP Email Error:', error);
-    return res.status(500).json({ error: error.message || 'Failed to send email via SMTP.' });
+    return res.status(500).json({
+      error: `${error.message || 'Failed to send email via SMTP.'} Please contact your administrator to verify the email (SMTP) configuration.`,
+    });
+  }
+};
+
+export const getEmailQuotaController = async (req, res) => {
+  try {
+    const sentToday = await getTodayEmailCount();
+
+    return res.status(200).json({
+      sentToday,
+      limit: DAILY_EMAIL_LIMIT,
+      remaining: Math.max(DAILY_EMAIL_LIMIT - sentToday, 0),
+      warningThreshold: EMAIL_WARNING_THRESHOLD,
+      warning: sentToday >= EMAIL_WARNING_THRESHOLD,
+      capped: sentToday >= DAILY_EMAIL_LIMIT,
+    });
+  } catch (error) {
+    console.error('Fetch Email Quota Error:', error);
+    return res.status(500).json({ error: 'Failed to load email sending quota.' });
   }
 };
 
@@ -180,7 +225,7 @@ export const getSmtpSettingsController = async (req, res) => {
       smtpPort: String(setting.smtp_port),
       encryption: setting.use_tls ? 'TLS' : 'SSL',
       smtpUsername: setting.smtp_username,
-      smtpPassword: '',
+      smtpPassword: decryptSecret(setting.smtp_password_encrypted),
       senderEmail: setting.from_email,
       fromName: setting.from_name,
     });
@@ -210,7 +255,7 @@ export const updateSmtpSettingsController = async (req, res) => {
           smtp_host: smtpHost,
           smtp_port: Number(smtpPort),
           smtp_username: smtpUsername || '',
-          smtp_password_encrypted: smtpPassword || existing.smtp_password_encrypted,
+          smtp_password_encrypted: smtpPassword ? encryptSecret(smtpPassword) : existing.smtp_password_encrypted,
           from_name: fromName || 'Cube Tech Innovations',
           from_email: senderEmail,
           use_tls: isTls,
@@ -223,7 +268,7 @@ export const updateSmtpSettingsController = async (req, res) => {
           smtp_host: smtpHost,
           smtp_port: Number(smtpPort),
           smtp_username: smtpUsername || '',
-          smtp_password_encrypted: smtpPassword || '',
+          smtp_password_encrypted: smtpPassword ? encryptSecret(smtpPassword) : '',
           from_name: fromName || 'Cube Tech Innovations',
           from_email: senderEmail,
           use_tls: isTls,

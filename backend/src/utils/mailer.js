@@ -1,24 +1,55 @@
 import nodemailer from 'nodemailer';
+import prisma from './db.js';
+import { decryptSecret } from './crypto.js';
 
-export async function sendMail({ to, subject, text, html, fromName, fromEmail }) {
-  const host = process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com';
-  const port = Number(process.env.CUBETECH_SMTP_PORT) || 2525;
-  const user = process.env.CUBETECH_SMTP_USER;
-  const pass = process.env.CUBETECH_SMTP_PASS;
-
-  const transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: port === 465,
-    auth: {
-      user,
-      pass,
-    },
+export async function getActiveSmtpConfig() {
+  const setting = await prisma.smtpSetting.findFirst({
+    where: { is_active: true },
+    orderBy: { id: 'desc' },
   });
 
-  // Always use the authorized Brevo sender email for 'From' to ensure delivery
-  const verifiedSenderEmail = process.env.CUBETECH_SMTP_FROM || 'act.cminguito@gmail.com';
-  const senderName = fromName || process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
+  if (setting) {
+    return {
+      host: setting.smtp_host,
+      port: setting.smtp_port,
+      secure: !setting.use_tls,
+      user: setting.smtp_username,
+      pass: decryptSecret(setting.smtp_password_encrypted),
+      fromEmail: setting.from_email,
+      fromName: setting.from_name,
+    };
+  }
+
+  return {
+    host: process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com',
+    port: Number(process.env.CUBETECH_SMTP_PORT) || 2525,
+    secure: false,
+    user: process.env.CUBETECH_SMTP_USER,
+    pass: process.env.CUBETECH_SMTP_PASS,
+    fromEmail: process.env.CUBETECH_SMTP_FROM || 'act.cminguito@gmail.com',
+    fromName: process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations',
+  };
+}
+
+export async function sendMail({ to, subject, text, html, fromName, fromEmail }) {
+  const config = await getActiveSmtpConfig();
+
+  const transporter = nodemailer.createTransport({
+    host: config.host,
+    port: config.port,
+    secure: config.secure || config.port === 465,
+    auth: {
+      user: config.user,
+      pass: config.pass,
+    },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 10000,
+  });
+
+  // Always use the configured/authorized sender email for 'From' to ensure delivery
+  const verifiedSenderEmail = config.fromEmail;
+  const senderName = fromName || config.fromName;
 
   const mailOptions = {
     from: `"${senderName}" <${verifiedSenderEmail}>`,
@@ -51,6 +82,9 @@ export async function testSmtpConnection({ host, port, encryption, username, pas
       user: smtpUser,
       pass: smtpPass,
     },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 10000,
   });
 
   // Verify SMTP server credentials & connection
@@ -58,7 +92,7 @@ export async function testSmtpConnection({ host, port, encryption, username, pas
 
   if (testRecipient) {
     const senderName = fromName || process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
-    const senderAddress = process.env.CUBETECH_SMTP_FROM || 'act.cminguito@gmail.com';
+    const senderAddress = fromEmail || process.env.CUBETECH_SMTP_FROM || 'act.cminguito@gmail.com';
 
     await transporter.sendMail({
       from: `"${senderName}" <${senderAddress}>`,

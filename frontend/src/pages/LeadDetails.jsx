@@ -16,6 +16,9 @@ import {
   Tag,
   X,
 } from 'lucide-react';
+import EmailQuotaBanner from '../components/EmailQuotaBanner';
+import Select from '../components/Select';
+import { fetchEmailQuota } from '../utils/emailQuota';
 
 const getLeadDisplayName = (lead) => {
   const contactName = `${lead?.first_name || ''} ${
@@ -835,6 +838,7 @@ function LeadEmailModal({
   const [body, setBody] = useState('');
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [quota, setQuota] = useState(null);
 
   useEffect(() => {
     const handleEscape = (event) => {
@@ -846,6 +850,10 @@ function LeadEmailModal({
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
   }, [onClose]);
+
+  useEffect(() => {
+    fetchEmailQuota().then(setQuota);
+  }, []);
 
   const applyTemplate = (templateId) => {
     setSelectedTemplateId(templateId);
@@ -922,6 +930,7 @@ function LeadEmailModal({
       setError(err.message || 'Error sending email via SMTP.');
     } finally {
       setSending(false);
+      fetchEmailQuota().then(setQuota);
     }
   };
 
@@ -955,6 +964,8 @@ function LeadEmailModal({
         </div>
 
         <div className="p-4 sm:p-6 overflow-y-auto space-y-4">
+          <EmailQuotaBanner quota={quota} />
+
           {error && (
             <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-100 text-sm text-red-700">
               {error}
@@ -978,21 +989,18 @@ function LeadEmailModal({
               Email Template
             </label>
 
-            <select
+            <Select
               value={selectedTemplateId}
-              onChange={(event) => applyTemplate(event.target.value)}
-              className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-            >
-              <option value="">
-                No template — write manually
-              </option>
-
-              {templates.map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.name}
-                </option>
-              ))}
-            </select>
+              onChange={applyTemplate}
+              placeholder="No template — write manually"
+              options={[
+                { value: '', label: 'No template — write manually' },
+                ...templates.map((template) => ({
+                  value: template.id,
+                  label: template.name,
+                })),
+              ]}
+            />
           </div>
 
           <div>
@@ -1047,7 +1055,8 @@ function LeadEmailModal({
           <button
             type="button"
             onClick={handleSend}
-            disabled={sending}
+            disabled={sending || quota?.capped}
+            title={quota?.capped ? 'Daily email limit reached' : ''}
             className="w-full sm:w-auto sm:min-w-[145px] inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-50"
           >
             <Send size={15} />
