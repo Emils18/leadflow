@@ -1,6 +1,15 @@
 import prisma from '../utils/db.js';
 import { isAdminUser } from '../middleware/auth.js';
 
+const calculateChange = (current, previous) => {
+  if (previous === 0) {
+    if (current === 0) return '0%';
+    return '+100%';
+  }
+  const pct = Math.round(((current - previous) / previous) * 100);
+  return pct >= 0 ? `+${pct}%` : `${pct}%`;
+};
+
 export const loadMetrics = async (req, res) => {
   try {
     const isAdmin = isAdminUser(req.user);
@@ -10,10 +19,12 @@ export const loadMetrics = async (req, res) => {
       50
     );
 
+    // Lead filter scoped strictly by role
     const leadWhere = isAdmin
       ? { deleted_at: null }
       : { deleted_at: null, assigned_user_id: req.user.id };
 
+    // Metric totals
     const totalLeads = await prisma.lead.count({
       where: leadWhere,
     });
@@ -38,6 +49,54 @@ export const loadMetrics = async (req, res) => {
         status: { status_name: 'Converted' },
       },
     });
+
+    // Date ranges for MTD comparison
+    const now = new Date();
+    const firstDayCurrentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const firstDayLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const lastDayLastMonth = new Date(now.getFullYear(), now.getMonth(), 0);
+
+    const currentMonthWhere = {
+      ...leadWhere,
+      created_at: { gte: firstDayCurrentMonth },
+    };
+
+    const lastMonthWhere = {
+      ...leadWhere,
+      created_at: {
+        gte: firstDayLastMonth,
+        lte: lastDayLastMonth,
+      },
+    };
+
+    // Live Month-over-Month calculations with 0% fallback
+    const totalLeadsCurrent = await prisma.lead.count({ where: currentMonthWhere });
+    const totalLeadsLast = await prisma.lead.count({ where: lastMonthWhere });
+    const totalLeadsChange = calculateChange(totalLeadsCurrent, totalLeadsLast);
+
+    const emailedCurrent = await prisma.lead.count({
+      where: { ...currentMonthWhere, status: { status_name: 'Emailed' } },
+    });
+    const emailedLast = await prisma.lead.count({
+      where: { ...lastMonthWhere, status: { status_name: 'Emailed' } },
+    });
+    const emailedChange = calculateChange(emailedCurrent, emailedLast);
+
+    const repliesCurrent = await prisma.lead.count({
+      where: { ...currentMonthWhere, status: { status_name: 'Replied' } },
+    });
+    const repliesLast = await prisma.lead.count({
+      where: { ...lastMonthWhere, status: { status_name: 'Replied' } },
+    });
+    const repliesChange = calculateChange(repliesCurrent, repliesLast);
+
+    const convertedCurrent = await prisma.lead.count({
+      where: { ...currentMonthWhere, status: { status_name: 'Converted' } },
+    });
+    const convertedLast = await prisma.lead.count({
+      where: { ...lastMonthWhere, status: { status_name: 'Converted' } },
+    });
+    const convertedChange = calculateChange(convertedCurrent, convertedLast);
 
     const statusCounts = await prisma.leadStatus.findMany({
       orderBy: { display_order: 'asc' },
@@ -128,6 +187,12 @@ export const loadMetrics = async (req, res) => {
         emailedCount,
         repliesCount,
         convertedCount,
+        changes: {
+          totalLeads: totalLeadsChange,
+          emailedCount: emailedChange,
+          repliesCount: repliesChange,
+          convertedCount: convertedChange,
+        },
       },
       weeklyOutreach,
       funnel: statusCounts.map((st) => ({
