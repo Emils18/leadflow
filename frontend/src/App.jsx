@@ -5,6 +5,11 @@ import Dashboard from './pages/Dashboard';
 import LeadList from './pages/LeadList';
 import LeadDetails from './pages/LeadDetails';
 import CsvImporter from './components/CsvImporter';
+import WikiGuide from './pages/WikiGuide';
+import Select from './components/Select';
+import EmailQuotaBanner from './components/EmailQuotaBanner';
+import LegalDocumentModal from './components/LegalDocumentModal';
+import { fetchEmailQuota } from './utils/emailQuota';
 import ReactDOM from 'react-dom';
 
 import {
@@ -42,6 +47,7 @@ import {
   AlignJustify,
   Download,
   Key,
+  BookOpen,
 } from 'lucide-react';
 
 const navigationItems = [
@@ -427,6 +433,22 @@ function DashboardShell() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [wikiOpen, setWikiOpen] = useState(() => window.location.hash === '#wiki');
+
+  useEffect(() => {
+    const onPopState = () => setWikiOpen(window.location.hash === '#wiki');
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const openWiki = () => {
+    window.history.pushState(
+      { wiki: true },
+      '',
+      `${window.location.pathname}${window.location.search}#wiki`
+    );
+    setWikiOpen(true);
+  };
 
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -748,6 +770,10 @@ function DashboardShell() {
     </aside>
   );
 
+  if (wikiOpen) {
+    return <WikiGuide user={user} onBack={() => window.history.back()} />;
+  }
+
   return (
     <div className="h-screen bg-slate-50 text-slate-900 flex overflow-hidden">
       <div className="hidden lg:block h-full shrink-0">
@@ -838,6 +864,15 @@ function DashboardShell() {
                 </div>
               )}
             </div>
+
+            <button
+              type="button"
+              onClick={openWiki}
+              title="User Guide"
+              className="h-9 w-9 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100 transition-all"
+            >
+              <BookOpen size={18} />
+            </button>
 
             <div className="relative">
               <button
