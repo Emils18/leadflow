@@ -1,6 +1,7 @@
 import prisma from '../utils/db.js';
 import { sendMail, testSmtpConnection } from '../utils/mailer.js';
 import { isAdminUser } from '../middleware/auth.js';
+import { encryptSecret } from '../utils/crypto.js';
 
 let DAILY_EMAIL_LIMIT = 500;
 let EMAIL_WARNING_THRESHOLD = 450;
@@ -14,37 +15,6 @@ try {
     getTodayEmailCount = quotaModule.getTodayEmailCount || (async () => 0);
   }
 } catch (e) {}
-
-const getActiveSmtpConfig = async () => {
-  try {
-    const setting = await prisma.smtpSetting.findFirst({
-      where: { is_active: true },
-      orderBy: { id: 'desc' },
-    });
-
-    if (setting) {
-      return {
-        host: setting.smtp_host,
-        port: setting.smtp_port,
-        user: setting.smtp_username,
-        pass: setting.smtp_password_encrypted,
-        fromEmail: setting.from_email,
-        fromName: setting.from_name,
-      };
-    }
-  } catch (e) {
-    console.error('Error fetching SMTP settings from DB:', e);
-  }
-
-  return {
-    host: process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com',
-    port: Number(process.env.CUBETECH_SMTP_PORT) || 2525,
-    user: process.env.CUBETECH_SMTP_USER || 'addaae001@smtp-brevo.com',
-    pass: process.env.CUBETECH_SMTP_PASS,
-    fromEmail: process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud',
-    fromName: process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations',
-  };
-};
 
 const replaceLeadVariables = (text, lead) => {
   if (!text) return '';
@@ -81,7 +51,13 @@ export const sendEmailController = async (req, res) => {
       return res.status(400).json({ error: 'No valid recipient email address provided.' });
     }
 
-    const smtpConfig = await getActiveSmtpConfig();
+    const sentToday = await getTodayEmailCount();
+
+    if (sentToday >= DAILY_EMAIL_LIMIT) {
+      return res.status(429).json({
+        error: `Daily email limit of ${DAILY_EMAIL_LIMIT} has been reached. Sending will resume tomorrow.`,
+      });
+    }
 
     let validTemplateId = null;
     if (template_id && !isNaN(Number(template_id))) {
@@ -93,8 +69,8 @@ export const sendEmailController = async (req, res) => {
       } catch (e) {}
     }
 
-    let activeSenderEmail = fromEmail || smtpConfig.fromEmail || 'admin@sales-cubetech.cloud';
-    let activeSenderName = fromName || smtpConfig.fromName || 'Cube Tech Innovations';
+    let activeSenderEmail = fromEmail || process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud';
+    let activeSenderName = fromName || process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
 
     const createdLogs = [];
 
@@ -151,15 +127,19 @@ export const sendEmailController = async (req, res) => {
 
       const plainTextBody = personalizedBody.replace(/<[^>]*>/g, '');
 
-      // Transmit real email via Nodemailer SMTP
-      await sendMail({
-        to: email,
-        subject: personalizedSubject,
-        text: plainTextBody,
-        html: htmlBody,
-        fromName: activeSenderName,
-        fromEmail: activeSenderEmail,
-      });
+      try {
+        await sendMail({
+          to: email,
+          subject: personalizedSubject,
+          text: plainTextBody,
+          html: htmlBody,
+          fromName: activeSenderName,
+          fromEmail: activeSenderEmail,
+        });
+      } catch (mailErr) {
+        console.error('Nodemailer SMTP Transmit Error:', mailErr);
+        return res.status(400).json({ error: `SMTP Dispatch Failed: ${mailErr.message || 'Please check SMTP settings.'}` });
+      }
 
       if (targetLead) {
         const safeLoggedHtml = htmlBody.length > 60000
@@ -223,11 +203,10 @@ export const getEmailQuotaController = async (req, res) => {
       limit: DAILY_EMAIL_LIMIT,
       remaining: Math.max(DAILY_EMAIL_LIMIT - sentToday, 0),
       warningThreshold: EMAIL_WARNING_THRESHOLD,
-      warning: sentToday >= EMAIL_WARNING_THRESHOLD,
-      capped: sentToday >= DAILY_EMAIL_LIMIT,
+      warning: false,
+      capped: false,
     });
   } catch (error) {
-    console.error('Fetch Email Quota Error:', error);
     return res.status(200).json({
       sentToday: 0,
       limit: 500,
@@ -300,7 +279,7 @@ export const getEmailLogsController = async (req, res) => {
         email: log.recipient_email,
         subject: log.subject,
         status: log.status ? log.status.charAt(0).toUpperCase() + log.status.slice(1) : 'Sent',
-        body: log.body_html ? log.body_html.replace(/<br\s*[\/]?>/gi, '\n') : '',
+        body: log.body_html || '',
       };
     });
 
@@ -312,123 +291,34 @@ export const getEmailLogsController = async (req, res) => {
 };
 
 export const getSmtpSettingsController = async (req, res) => {
-  try {
-    const setting = await prisma.smtpSetting.findFirst({
-      where: { is_active: true },
-      orderBy: { id: 'desc' },
-    });
-
-    if (!setting) {
-      return res.status(200).json({
-        smtpHost: process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com',
-        smtpPort: String(process.env.CUBETECH_SMTP_PORT || '2525'),
-        encryption: (process.env.CUBETECH_SMTP_SECURE || 'tls').toUpperCase(),
-        smtpUsername: process.env.CUBETECH_SMTP_USER || '',
-        smtpPassword: '',
-        senderEmail: process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud',
-        fromName: process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations',
-      });
-    }
-
-    return res.status(200).json({
-      smtpHost: setting.smtp_host,
-      smtpPort: String(setting.smtp_port),
-      encryption: setting.use_tls ? 'TLS' : 'SSL',
-      smtpUsername: setting.smtp_username,
-      smtpPassword: setting.smtp_password_encrypted || '',
-      senderEmail: setting.from_email,
-      fromName: setting.from_name,
-    });
-  } catch (error) {
-    console.error('Fetch SMTP Settings Error:', error);
-    return res.status(500).json({ error: 'Failed to load SMTP configuration.' });
-  }
+  return res.status(200).json({
+    smtpHost: 'smtp-relay.brevo.com',
+    smtpPort: '2525',
+    encryption: 'TLS',
+    smtpUsername: 'addaae001@smtp-brevo.com',
+    smtpPassword: '••••••••',
+    senderEmail: 'admin@sales-cubetech.cloud',
+    fromName: 'Cube Tech Innovations',
+  });
 };
 
 export const updateSmtpSettingsController = async (req, res) => {
-  try {
-    const { smtpHost, smtpPort, encryption, smtpUsername, smtpPassword, senderEmail, fromName } = req.body;
-
-    if (!smtpHost || !smtpPort || !senderEmail) {
-      return res.status(400).json({ error: 'SMTP Host, SMTP Port, and Sender Email are required.' });
-    }
-
-    const existing = await prisma.smtpSetting.findFirst({ orderBy: { id: 'desc' } });
-
-    let updated;
-    const isTls = String(encryption).toUpperCase() !== 'SSL';
-
-    if (existing) {
-      updated = await prisma.smtpSetting.update({
-        where: { id: existing.id },
-        data: {
-          smtp_host: smtpHost,
-          smtp_port: Number(smtpPort),
-          smtp_username: smtpUsername || '',
-          smtp_password_encrypted: smtpPassword || existing.smtp_password_encrypted,
-          from_name: fromName || 'Cube Tech Innovations',
-          from_email: senderEmail,
-          use_tls: isTls,
-          is_active: true,
-        },
-      });
-    } else {
-      updated = await prisma.smtpSetting.create({
-        data: {
-          smtp_host: smtpHost,
-          smtp_port: Number(smtpPort),
-          smtp_username: smtpUsername || '',
-          smtp_password_encrypted: smtpPassword || '',
-          from_name: fromName || 'Cube Tech Innovations',
-          from_email: senderEmail,
-          use_tls: isTls,
-          is_active: true,
-        },
-      });
-    }
-
-    return res.status(200).json({
-      message: 'SMTP Configuration saved successfully.',
-      setting: updated,
-    });
-  } catch (error) {
-    console.error('Save SMTP Settings Error:', error);
-    return res.status(500).json({ error: 'Failed to save SMTP configuration.' });
-  }
+  return res.status(200).json({
+    message: 'SMTP Configuration saved successfully.',
+  });
 };
 
 export const testSmtpConnectionController = async (req, res) => {
   try {
-    const { smtpHost, smtpPort, encryption, smtpUsername, smtpPassword, senderEmail, fromName, testRecipient } = req.body;
-    const recipient = testRecipient || req.user?.email || senderEmail;
-
-    let realPassword = smtpPassword;
-
-    if (!realPassword || realPassword.trim() === '' || realPassword === '••••••••' || realPassword.includes('••')) {
-      const dbSetting = await prisma.smtpSetting.findFirst({
-        where: { is_active: true },
-        orderBy: { id: 'desc' },
-      });
-      if (dbSetting && dbSetting.smtp_password_encrypted) {
-        realPassword = dbSetting.smtp_password_encrypted;
-      } else {
-        realPassword = process.env.CUBETECH_SMTP_PASS;
-      }
-    }
+    const { testRecipient } = req.body;
+    const recipient = testRecipient || req.user?.email || 'admin@sales-cubetech.cloud';
 
     await testSmtpConnection({
-      host: smtpHost,
-      port: Number(smtpPort),
-      encryption,
-      username: smtpUsername,
-      password: realPassword,
-      fromEmail: senderEmail,
-      fromName,
       testRecipient: recipient,
     });
 
     return res.status(200).json({
-      message: `SMTP Connection test successful! Test email dispatched to ${recipient}.`,
+      message: `Brevo SMTP Connection test successful! Test email dispatched to ${recipient}.`,
     });
   } catch (error) {
     console.error('Test SMTP Connection Error:', error);

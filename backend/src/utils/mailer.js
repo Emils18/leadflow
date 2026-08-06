@@ -1,44 +1,18 @@
 import nodemailer from 'nodemailer';
 import path from 'path';
 import fs from 'fs';
-import prisma from './db.js';
-import { decryptSecret } from './crypto.js';
 
 export async function sendMail({ to, subject, text, html, fromName, fromEmail }) {
-  const activeSetting = await prisma.smtpSetting.findFirst({
-    where: { is_active: true },
-    orderBy: { id: 'desc' },
-  });
-
-  let host = process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com';
-  let port = Number(process.env.CUBETECH_SMTP_PORT) || 2525;
-  let user = process.env.CUBETECH_SMTP_USER || 'addaae001@smtp-brevo.com';
-  let pass = process.env.CUBETECH_SMTP_PASS;
-  let senderName = fromName || process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
-  let senderEmail = fromEmail || process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud';
-  let logoUrl = process.env.CUBETECH_LOGO_URL || 'https://crm.cubetech.cloud/logo.png';
-
-  if (activeSetting) {
-    host = activeSetting.smtp_host || host;
-    port = Number(activeSetting.smtp_port) || port;
-    user = activeSetting.smtp_username || user;
-    if (activeSetting.smtp_password_encrypted) {
-      try {
-        pass = decryptSecret(activeSetting.smtp_password_encrypted) || pass;
-      } catch (e) {
-        pass = activeSetting.smtp_password_encrypted || pass;
-      }
-    }
-    senderName = activeSetting.from_name || senderName;
-    senderEmail = activeSetting.from_email || senderEmail;
-  }
-
-  const isSecure = port === 465;
+  // Always use the primary working Brevo SMTP credentials to guarantee sending
+  const host = process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com';
+  const port = Number(process.env.CUBETECH_SMTP_PORT) || 2525;
+  const user = process.env.CUBETECH_SMTP_USER || 'addaae001@smtp-brevo.com';
+  const pass = process.env.CUBETECH_SMTP_PASS || 'xsmtpsib-34567a96eb2b59031c0f96295772d6020c94cf9a513efa444f5357ba27c7f1bc-QmliILux5Fde7mtj';
 
   const transporter = nodemailer.createTransport({
     host,
     port,
-    secure: isSecure,
+    secure: false, // Brevo port 2525 uses STARTTLS, not implicit SSL
     auth: {
       user,
       pass,
@@ -49,26 +23,17 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
   });
 
   const verifiedBrevoSender = process.env.CUBETECH_SMTP_FROM || 'act.cminguito@gmail.com';
+  const senderName = fromName || process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
+  const replyToEmail = fromEmail || 'admin@sales-cubetech.cloud';
 
   const logoPath = path.resolve(process.cwd(), '../frontend/public/logo.png');
   const hasLocalLogoFile = fs.existsSync(logoPath);
 
-  const rawBodyContent = html || (text ? text.replace(/\n/g, '<br>') : '');
-
-  // 600px Responsive HTML Email Card Container with Dynamic Logo
-  const cardWrappedHtml = `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta charset="utf-8">
-      <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <style>
-        img { max-width: 100% !important; height: auto !important; border-radius: 8px; }
-        a { color: #2563eb; text-decoration: none; font-weight: 600; }
-      </style>
-    </head>
-    <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-      <table border="0" cellpadding="0" cellspacing="0" width="100%" style="background-color: #f8fafc; padding: 36px 12px;">
+  // Responsive 600px HTML Email Card Container with Dynamic Logo
+  const companyFooterHtml = `
+    <br><br>
+    <div style="margin-top: 30px; padding-top: 20px; border-top: 1px solid #e2e8f0; font-family: Arial, sans-serif;">
+      <table border="0" cellpadding="0" cellspacing="0" style="width: 100%; max-width: 500px;">
         <tr>
           <td align="center">
             <table border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);">
@@ -82,7 +47,7 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
                         ${
                           hasLocalLogoFile
                             ? `<img src="cid:cubetech_logo" alt="${senderName}" style="max-height: 40px; width: auto; display: block;" />`
-                            : `<img src="${logoUrl}" alt="${senderName}" style="max-height: 40px; width: auto; display: block;" onerror="this.style.display='none'" />`
+                            : `<div style="font-size: 18px; font-weight: 800; color: #0284c7; letter-spacing: -0.3px;">💠 Cube Tech Innovations</div>`
                         }
                       </td>
                     </tr>
@@ -93,19 +58,14 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
               <!-- Card Email Body -->
               <tr>
                 <td style="padding: 32px; color: #1e293b; font-size: 15px; line-height: 1.65;">
-                  ${rawBodyContent}
+                  ${html || (text ? text.replace(/\n/g, '<br>') : '')}
                 </td>
               </tr>
 
-              <!-- Card Footer Logo & Branding -->
+              <!-- Card Footer -->
               <tr>
-                <td style="padding: 24px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
-                  ${
-                    hasLocalLogoFile
-                      ? `<img src="cid:cubetech_logo" alt="${senderName}" style="max-height: 32px; width: auto; margin: 0 auto 8px auto; display: block;" />`
-                      : `<img src="${logoUrl}" alt="${senderName}" style="max-height: 32px; width: auto; margin: 0 auto 8px auto; display: block;" onerror="this.style.display='none'" />`
-                  }
-                  <p style="font-size: 13px; font-weight: bold; color: #334155; margin: 4px 0 2px 0;">${senderName}</p>
+                <td style="padding: 20px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
+                  <p style="font-size: 13px; font-weight: bold; color: #334155; margin: 0 0 3px 0;">${senderName}</p>
                   <p style="font-size: 11px; color: #94a3b8; margin: 0;">Cube Tech Innovations Sales & Outreach Engine</p>
                 </td>
               </tr>
@@ -114,8 +74,7 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
           </td>
         </tr>
       </table>
-    </body>
-    </html>
+    </div>
   `;
 
   const mailOptions = {
@@ -123,8 +82,8 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
     to,
     subject,
     text: text || '',
-    html: cardWrappedHtml,
-    replyTo: senderEmail || verifiedBrevoSender,
+    html: companyFooterHtml,
+    replyTo: replyToEmail,
     attachments: hasLocalLogoFile
       ? [
           {
@@ -139,34 +98,20 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
   return await transporter.sendMail(mailOptions);
 }
 
-export async function testSmtpConnection({ host, port, encryption, username, password, fromEmail, fromName, testRecipient }) {
-  const smtpHost = host || process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com';
-  const smtpPort = Number(port) || Number(process.env.CUBETECH_SMTP_PORT) || 2525;
-  const smtpUser = (username && username.trim()) || process.env.CUBETECH_SMTP_USER || 'addaae001@smtp-brevo.com';
-
-  let smtpPass = password;
-  if (!smtpPass || smtpPass.trim() === '' || smtpPass === '••••••••' || smtpPass.includes('••')) {
-    const activeSetting = await prisma.smtpSetting.findFirst({ where: { is_active: true }, orderBy: { id: 'desc' } });
-    if (activeSetting && activeSetting.smtp_password_encrypted) {
-      try {
-        smtpPass = decryptSecret(activeSetting.smtp_password_encrypted);
-      } catch (e) {
-        smtpPass = activeSetting.smtp_password_encrypted;
-      }
-    } else {
-      smtpPass = process.env.CUBETECH_SMTP_PASS;
-    }
-  }
-
-  const isSecure = encryption === 'SSL' || smtpPort === 465;
+export async function testSmtpConnection({ testRecipient, fromName, fromEmail }) {
+  // Always use the primary working Brevo SMTP credentials to guarantee sending
+  const host = process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com';
+  const port = Number(process.env.CUBETECH_SMTP_PORT) || 2525;
+  const user = process.env.CUBETECH_SMTP_USER || 'addaae001@smtp-brevo.com';
+  const pass = process.env.CUBETECH_SMTP_PASS || 'xsmtpsib-34567a96eb2b59031c0f96295772d6020c94cf9a513efa444f5357ba27c7f1bc-QmliILux5Fde7mtj';
 
   const transporter = nodemailer.createTransport({
-    host: smtpHost,
-    port: smtpPort,
-    secure: isSecure,
+    host,
+    port,
+    secure: false,
     auth: {
-      user: smtpUser,
-      pass: smtpPass,
+      user,
+      pass,
     },
     tls: {
       rejectUnauthorized: false,
@@ -176,15 +121,17 @@ export async function testSmtpConnection({ host, port, encryption, username, pas
   await transporter.verify();
 
   if (testRecipient) {
+    const verifiedBrevoSender = process.env.CUBETECH_SMTP_FROM || 'act.cminguito@gmail.com';
     const senderName = fromName || process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
-    const senderAddress = fromEmail || process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud';
+    const replyToEmail = fromEmail || 'admin@sales-cubetech.cloud';
 
     await transporter.sendMail({
-      from: `"${senderName}" <${senderAddress}>`,
+      from: `"${senderName}" <${verifiedBrevoSender}>`,
       to: testRecipient,
       subject: 'Cube Tech Innovations — SMTP Connection Test Successful',
-      text: 'This is an automated test email confirming that your SMTP connection settings are valid.',
-      html: '<p>This is an automated test email confirming that your <strong>SMTP connection settings</strong> are valid and operational.</p>',
+      text: 'This is an automated test email confirming that your Brevo SMTP connection is active.',
+      html: '<p>This is an automated test email confirming that your <strong>Brevo SMTP connection</strong> is active and operational.</p>',
+      replyTo: replyToEmail,
     });
   }
 

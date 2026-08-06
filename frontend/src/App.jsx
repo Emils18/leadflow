@@ -12,6 +12,7 @@ import LegalDocumentModal from './components/LegalDocumentModal';
 import { fetchEmailQuota } from './utils/emailQuota';
 import ReactDOM from 'react-dom';
 
+
 import {
   LayoutDashboard,
   Users,
@@ -48,7 +49,11 @@ import {
   AlignJustify,
   Download,
   Key,
+<<<<<<< HEAD
   BookOpen,
+=======
+  Loader2,
+>>>>>>> d3197c8 (Implement QA fixes, email enhancements, and latest UI updates)
 } from 'lucide-react';
 
 const navigationItems = [
@@ -1046,6 +1051,15 @@ function DashboardShell() {
 
 
 
+
+
+
+
+
+
+
+
+
 function EmailCampaignsPage({
   templates,
   selectedTemplate,
@@ -1192,8 +1206,9 @@ function EmailCampaignsPage({
   const insertImageLink = () => {
     const url = prompt('Enter Image Web URL (e.g. https://example.com/photo.jpg):');
     if (url && url.trim()) {
+      const width = prompt('Enter image width (e.g. 150px or 100%):', '100%');
       const tag = `[📷 Image ${imageCounter}]`;
-      const imgHtml = `<img src="${url.trim()}" alt="Image" style="max-width: 100%; height: auto; border-radius: 8px; margin: 12px 0;" />`;
+      const imgHtml = `<img src="${url.trim()}" alt="Image" style="max-width: 100%; width: ${width}; height: auto; border-radius: 8px; margin: 12px 0;" />`;
       setImageCounter((prev) => prev + 1);
       setImageMap((prev) => ({ ...prev, [tag]: imgHtml }));
       insertAtCursorAndSelect(`\n${tag}\n`);
@@ -1564,6 +1579,19 @@ function EmailCampaignsPage({
   );
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 function TemplateModal({ template, onSave, onClose }) {
   const [form, setForm] = useState({
     name: template?.name || '',
@@ -1622,7 +1650,7 @@ function TemplateModal({ template, onSave, onClose }) {
     el.setSelectionRange(target.start, target.end);
   };
 
-  const handleLocalFileUpload = (e) => {
+   const handleLocalFileUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
@@ -1631,12 +1659,16 @@ function TemplateModal({ template, onSave, onClose }) {
       return;
     }
 
-    const reader = new FileReader();
+  const reader = new FileReader();
     reader.onload = (event) => {
+      const width = prompt('Enter image width (e.g. 150px for logos, 100% for full width):', '100%');
       const base64Image = event.target.result;
       const tag = `[📷 Image ${imageCounter}]`;
+      
+      const imgHtml = `<img src="${base64Image}" alt="Uploaded Image" style="max-width: 100%; width: ${width}; height: auto; border-radius: 8px; margin: 12px 0;" />`;
+      
       setImageCounter((prev) => prev + 1);
-      setImageMap((prev) => ({ ...prev, [tag]: base64Image }));
+      setImageMap((prev) => ({ ...prev, [tag]: imgHtml }));
       insertAtCursorAndSelect(`\n${tag}\n`);
     };
     reader.readAsDataURL(file);
@@ -1645,8 +1677,9 @@ function TemplateModal({ template, onSave, onClose }) {
   const insertImageLink = () => {
     const url = prompt('Enter Image Web URL (e.g. https://example.com/photo.jpg):');
     if (url && url.trim()) {
+      const width = prompt('Enter image width (e.g. 150px or 100%):', '100%');
       const tag = `[📷 Image ${imageCounter}]`;
-      const imgHtml = `<img src="${url.trim()}" alt="Template Image" style="max-width: 100%; height: auto; border-radius: 8px; margin: 12px 0;" />`;
+      const imgHtml = `<img src="${url.trim()}" alt="Image" style="max-width: 100%; width: ${width}; height: auto; border-radius: 8px; margin: 12px 0;" />`;
       setImageCounter((prev) => prev + 1);
       setImageMap((prev) => ({ ...prev, [tag]: imgHtml }));
       insertAtCursorAndSelect(`\n${tag}\n`);
@@ -1799,6 +1832,15 @@ function TemplateModal({ template, onSave, onClose }) {
 
   return ReactDOM.createPortal(modalContent, document.body);
 }
+
+
+
+
+
+
+
+
+
 
 
 
@@ -2368,6 +2410,7 @@ function EmailHistoryPage({ history, showToast }) {
             />
           </div>
 
+<<<<<<< HEAD
           <Select
             value={status}
             onChange={(value) => { setStatus(value); setPage(1); }}
@@ -2381,6 +2424,20 @@ function EmailHistoryPage({ history, showToast }) {
               { value: 'Failed', label: 'Failed' },
             ]}
           />
+=======
+          <select
+            value={status}
+            onChange={(e) => { setStatus(e.target.value); setPage(1); }}
+            className="w-full sm:w-[150px] px-3.5 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 bg-white"
+          >
+            <option>All Statuses</option>
+            <option>Sent</option>
+            <option>Delivered</option>
+            <option>Opened</option>
+            <option>Replied</option>
+            <option>Failed</option>
+          </select>
+>>>>>>> d3197c8 (Implement QA fixes, email enhancements, and latest UI updates)
         </div>
 
         <button
@@ -2392,7 +2449,11 @@ function EmailHistoryPage({ history, showToast }) {
         </button>
       </div>
 
+<<<<<<< HEAD
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden w-full">
+=======
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden max-w-5xl">
+>>>>>>> d3197c8 (Implement QA fixes, email enhancements, and latest UI updates)
         <div className="overflow-x-auto w-full">
           <table className="w-full text-sm text-left min-w-[650px]">
             <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
@@ -2501,49 +2562,41 @@ function EmailHistoryPage({ history, showToast }) {
 function EmailViewModal({ item, onClose }) {
   const modalContent = (
     <div className="fixed inset-0 z-[99999] flex items-center justify-center p-4">
-      <div
-        className="absolute inset-0 bg-slate-900/35 backdrop-blur-[1px]"
-        onClick={onClose}
-      />
-
+      <div className="absolute inset-0 bg-slate-900/35 backdrop-blur-[1px]" onClick={onClose} />
       <div className="relative w-full max-w-lg bg-white rounded-xl border border-slate-200 shadow-xl overflow-hidden animate-pop">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-          <h3 className="text-lg font-semibold text-slate-900">
-            Email Details
-          </h3>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100"
-          >
+          <h3 className="text-lg font-semibold text-slate-900">Email Details</h3>
+          <button type="button" onClick={onClose} className="h-8 w-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100">
             <X size={18} />
           </button>
         </div>
-
         <div className="p-6 space-y-4">
-          <DetailBlock
-            label="Recipient"
-            value={`${item.recipient} — ${item.email}`}
-          />
-          <DetailBlock label="Subject" value={item.subject} />
-          <DetailBlock label="Status" value={item.status} />
-          <DetailBlock label="Date" value={item.date} />
-
+          <div>
+            <p className="text-xs text-slate-400 uppercase">Recipient</p>
+            <p className="text-sm font-medium text-slate-800 mt-1">{item.recipient} — {item.email}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-400 uppercase">Subject</p>
+            <p className="text-sm font-medium text-slate-800 mt-1">{item.subject}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-400 uppercase">Status</p>
+            <p className="text-sm font-medium text-slate-800 mt-1">{item.status}</p>
+          </div>
+          <div>
+            <p className="text-xs text-slate-400 uppercase">Date</p>
+            <p className="text-sm font-medium text-slate-800 mt-1">{item.date}</p>
+          </div>
           <div>
             <p className="text-xs text-slate-400 uppercase">Message</p>
-            <p className="text-sm text-slate-600 mt-1 whitespace-pre-line leading-6">
-              {item.body || 'No message body saved.'}
-            </p>
+            <div className="text-sm text-slate-600 mt-1 whitespace-pre-line leading-6 max-h-[250px] overflow-y-auto p-3 bg-slate-50 border border-slate-100 rounded-lg" dangerouslySetInnerHTML={{ __html: item.body || 'No message body saved.' }} />
           </div>
         </div>
       </div>
     </div>
   );
-
   return ReactDOM.createPortal(modalContent, document.body);
 }
-
 
 
 
