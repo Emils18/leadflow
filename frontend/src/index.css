@@ -147,16 +147,11 @@ canvas {
 
 /* Tactile Hover Lift Utility */
 .hover-lift {
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .hover-lift:hover {
-  transform: translateY(-4px);
   box-shadow: 0 12px 24px -10px rgba(37, 99, 235, 0.12);
-}
-
-.hover-lift:active {
-  transform: translateY(-1px) scale(0.98);
 }
 
 /* Input / Dropdown Focus Glow Utility */

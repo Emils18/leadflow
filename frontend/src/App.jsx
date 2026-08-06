@@ -38,6 +38,7 @@ import {
   Trash2,
   Edit3,
   Eye,
+  EyeOff,
   AlertCircle,
   RefreshCcw,
   Bold,
@@ -1065,6 +1066,7 @@ function EmailCampaignsPage({
   const [imageCounter, setImageCounter] = useState(1);
 
   const [form, setForm] = useState({
+    from: user?.email || 'alex@leadflow.io',
     to: '',
     subject: '',
     body:
@@ -1220,17 +1222,22 @@ function EmailCampaignsPage({
     return compiled;
   };
 
+  const syncToFieldFromLeads = (leads) => {
+    const emails = leads.map((lead) => lead.email).filter(Boolean).join(', ');
+    setForm((prev) => ({ ...prev, to: emails }));
+  };
+
   const toggleLead = (lead) => {
     setSelectedLeads((prev) => {
       const exists = prev.some((item) => item.id === lead.id);
-      if (exists) return prev.filter((item) => item.id !== lead.id);
-      return [...prev, lead];
+      const next = exists ? prev.filter((item) => item.id !== lead.id) : [...prev, lead];
+      syncToFieldFromLeads(next);
+      return next;
     });
   };
 
   const applySelectedLeads = () => {
-    const emails = selectedLeads.map((lead) => lead.email).filter(Boolean).join(', ');
-    setForm((prev) => ({ ...prev, to: emails }));
+    syncToFieldFromLeads(selectedLeads);
     setShowLeadPicker(false);
   };
 
@@ -1271,6 +1278,7 @@ function EmailCampaignsPage({
           subject: form.subject.trim(),
           body: compiledBody,
           template_id: selectedTemplateId || null,
+          fromEmail: form.from || undefined,
         }),
       });
 
@@ -1288,6 +1296,16 @@ function EmailCampaignsPage({
     } finally {
       setSending(false);
     }
+  };
+
+  const handleSaveDraft = () => {
+    if (!form.subject.trim() && !form.body.trim()) {
+      setSuccess('Please enter a subject or message before saving a draft.');
+      return;
+    }
+
+    onSend(createHistoryItem('Draft'));
+    setSuccess('Draft saved to Email History.');
   };
 
   const attachedTags = Object.keys(imageMap).filter((tag) => form.body.includes(tag));
@@ -1314,7 +1332,7 @@ function EmailCampaignsPage({
             onClick={() => setShowLeadPicker(true)}
             className="px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 shadow-xs"
           >
-            Select Leads
+            Select Leads{selectedLeads.length > 0 ? ` (${selectedLeads.length})` : ''}
           </button>
 
           <button
@@ -1329,7 +1347,8 @@ function EmailCampaignsPage({
         </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 max-w-3xl hover-lift">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(280px,340px)] gap-5 min-w-0">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 min-w-0 hover-lift">
         <h3 className="text-base font-semibold text-slate-900 mb-5">Compose Email</h3>
 
         {success && (
@@ -1339,6 +1358,14 @@ function EmailCampaignsPage({
         )}
 
         <div className="space-y-0 border-b border-slate-100">
+          <EmailLine label="From">
+            <input
+              value={form.from}
+              onChange={(e) => updateForm('from', e.target.value)}
+              className="w-full bg-transparent outline-none text-sm text-slate-700"
+            />
+          </EmailLine>
+
           <EmailLine label="To">
             <input
               value={form.to}
@@ -1358,18 +1385,16 @@ function EmailCampaignsPage({
           </EmailLine>
 
           <EmailLine label="Template" noBorder>
-            <select
+            <Select
               value={selectedTemplateId}
-              onChange={(e) => handleTemplateChange(e.target.value)}
-              className="w-full bg-transparent outline-none text-sm text-slate-700"
-            >
-              <option value="">No template</option>
-              {templates.map((template) => (
-                <option key={template.id} value={template.id}>
-                  {template.name}
-                </option>
-              ))}
-            </select>
+              onChange={handleTemplateChange}
+              placeholder="No template"
+              className="max-w-xs"
+              options={[
+                { value: '', label: 'No template' },
+                ...templates.map((template) => ({ value: template.id, label: template.name })),
+              ]}
+            />
           </EmailLine>
         </div>
 
@@ -1448,6 +1473,14 @@ function EmailCampaignsPage({
         <div className="mt-5 flex items-center gap-3">
           <button
             type="button"
+            onClick={handleSaveDraft}
+            className="px-4 py-2.5 rounded-lg bg-white border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-all hover:-translate-y-0.5"
+          >
+            Save Draft
+          </button>
+
+          <button
+            type="button"
             disabled={sending}
             onClick={handleSend}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 shadow-sm"
@@ -1456,6 +1489,58 @@ function EmailCampaignsPage({
             {sending ? 'Sending...' : 'Send Email'}
           </button>
         </div>
+      </div>
+
+      <aside className="space-y-4 min-w-0">
+        <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <h3 className="text-sm font-semibold text-slate-900">Selected Leads</h3>
+            <span className="text-xs font-medium text-slate-400">{selectedLeads.length}</span>
+          </div>
+
+          {selectedLeads.length === 0 ? (
+            <p className="text-sm text-slate-400 leading-6">
+              No leads selected yet. Use Select Leads to add recipients, or type emails in the To field.
+            </p>
+          ) : (
+            <ul className="space-y-2 max-h-64 overflow-y-auto">
+              {selectedLeads.map((lead) => {
+                const name = `${lead.first_name || ''} ${lead.last_name || ''}`.trim()
+                  || lead.company_name
+                  || 'Unnamed Lead';
+
+                return (
+                  <li
+                    key={lead.id}
+                    className="flex items-start justify-between gap-2 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-800 truncate">{name}</p>
+                      <p className="text-xs text-slate-400 truncate">{lead.email || 'No email'}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleLead(lead)}
+                      className="shrink-0 h-7 w-7 rounded-md flex items-center justify-center text-slate-400 hover:bg-white hover:text-red-500 transition-colors"
+                      aria-label={`Remove ${name}`}
+                    >
+                      <X size={14} />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowLeadPicker(true)}
+            className="mt-4 w-full px-3 py-2 rounded-lg border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+          >
+            {selectedLeads.length > 0 ? 'Manage Selection' : 'Select Leads'}
+          </button>
+        </div>
+      </aside>
       </div>
 
       {showLeadPicker && (
@@ -2024,7 +2109,7 @@ function EmailTemplatesPage({ templates, setTemplates, onUseTemplate, showToast,
       (t.body || '').toLowerCase().includes(search.toLowerCase())
   );
 
-  const pageSize = 4;
+  const pageSize = 6;
   const pageCount = Math.max(Math.ceil(filteredTemplates.length / pageSize), 1);
   const visibleTemplates = filteredTemplates.slice((page - 1) * pageSize, page * pageSize);
 
@@ -2060,11 +2145,11 @@ function EmailTemplatesPage({ templates, setTemplates, onUseTemplate, showToast,
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 max-w-5xl">
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
         {loading ? (
-          <div className="p-8 text-center text-sm text-slate-400 col-span-2">Loading templates...</div>
+          <div className="p-8 text-center text-sm text-slate-400 col-span-full">Loading templates...</div>
         ) : visibleTemplates.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-400 col-span-2">No templates found.</div>
+          <div className="p-8 text-center text-sm text-slate-400 col-span-full">No templates found.</div>
         ) : (
           visibleTemplates.map((template, index) => (
             <div
@@ -2118,7 +2203,7 @@ function EmailTemplatesPage({ templates, setTemplates, onUseTemplate, showToast,
       </div>
 
       {pageCount > 1 && (
-        <div className="flex items-center justify-between max-w-5xl pt-2">
+        <div className="flex items-center justify-between pt-2">
           <p className="text-sm text-slate-500">
             Page <span className="font-semibold text-slate-700">{page}</span> of {pageCount}
           </p>
@@ -2188,6 +2273,230 @@ function EmailTemplatesPage({ templates, setTemplates, onUseTemplate, showToast,
 
 
 
+function EmailHistoryPage({ history, showToast }) {
+  const [dbHistory, setDbHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [date, setDate] = useState('');
+  const [status, setStatus] = useState('All Statuses');
+  const [selectedHistory, setSelectedHistory] = useState(null);
+  const [page, setPage] = useState(1);
+
+  const fetchLogs = async () => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem('lf_token');
+      const response = await fetch('/api/emails/logs', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      if (response.ok) {
+        const logs = await response.json();
+        setDbHistory(logs);
+      }
+    } catch (err) {
+      console.error('Failed to fetch email logs:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLogs();
+  }, []);
+
+  const handleExportCsv = () => {
+    if (!dbHistory.length) {
+      showToast?.('No email history available to export.', 'error');
+      return;
+    }
+
+    const headers = ['Date & Time', 'Recipient', 'Email', 'Subject', 'Status'];
+    const rows = dbHistory.map((item) => [
+      `"${item.date || ''}"`,
+      `"${item.recipient || ''}"`,
+      `"${item.email || ''}"`,
+      `"${item.subject || ''}"`,
+      `"${item.status || ''}"`,
+    ]);
+
+    const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `LeadFlow_Email_History_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    showToast?.('Email history exported successfully.');
+  };
+
+  const filteredHistory = dbHistory.filter((item) => {
+    const searchValue = search.toLowerCase();
+
+    const matchesSearch =
+      (item.recipient || '').toLowerCase().includes(searchValue) ||
+      (item.email || '').toLowerCase().includes(searchValue) ||
+      (item.subject || '').toLowerCase().includes(searchValue);
+
+    const matchesStatus =
+      status === 'All Statuses' ||
+      (item.status || '').toLowerCase() === status.toLowerCase();
+
+    const matchesDate = !date || (item.date || '').includes(date);
+
+    return matchesSearch && matchesStatus && matchesDate;
+  });
+
+  const pageSize = 6;
+  const pageCount = Math.max(Math.ceil(filteredHistory.length / pageSize), 1);
+  const visibleRows = filteredHistory.slice((page - 1) * pageSize, page * pageSize);
+
+  return (
+    <div className="animate-fade-in space-y-4">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="relative w-full sm:w-auto">
+            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              placeholder="Search email history..."
+              className="w-full sm:w-[240px] pl-9 pr-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500"
+            />
+          </div>
+
+          <Select
+            value={status}
+            onChange={(value) => { setStatus(value); setPage(1); }}
+            className="w-full sm:w-[150px]"
+            options={[
+              { value: 'All Statuses', label: 'All Statuses' },
+              { value: 'Sent', label: 'Sent' },
+              { value: 'Delivered', label: 'Delivered' },
+              { value: 'Opened', label: 'Opened' },
+              { value: 'Replied', label: 'Replied' },
+              { value: 'Failed', label: 'Failed' },
+            ]}
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-sm"
+        >
+          <Download size={15} /> Export CSV
+        </button>
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden w-full">
+        <div className="overflow-x-auto w-full">
+          <table className="w-full text-sm text-left min-w-[650px]">
+            <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
+              <tr>
+                <th className="px-5 py-3">Date & Time</th>
+                <th className="px-5 py-3">Recipient</th>
+                <th className="px-5 py-3">Subject</th>
+                <th className="px-5 py-3">Status</th>
+                <th className="px-5 py-3 text-right">Actions</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan="5" className="px-5 py-10 text-center text-slate-400">
+                    Loading live email history...
+                  </td>
+                </tr>
+              ) : visibleRows.length === 0 ? (
+                <tr>
+                  <td colSpan="5" className="px-5 py-10 text-center text-slate-400">
+                    No email history found.
+                  </td>
+                </tr>
+              ) : (
+                visibleRows.map((item, index) => (
+                  <tr
+                    key={item.id}
+                    className="group animate-row border-t border-slate-100 hover:bg-slate-50/80 transition-all duration-200"
+                    style={{ animationDelay: `${index * 55}ms` }}
+                  >
+                    <td className="px-5 py-4 text-slate-500 font-mono text-xs whitespace-nowrap">{item.date}</td>
+                    <td className="px-5 py-4 font-semibold text-slate-900 whitespace-nowrap">{item.recipient} ({item.email})</td>
+                    <td className="px-5 py-4 text-slate-700 max-w-[280px] truncate">{item.subject}</td>
+                    <td className="px-5 py-4 whitespace-nowrap">
+                      <span className={`px-2.5 py-1 rounded-md border text-xs font-medium ${statusBadgeClass(item.status)}`}>
+                        {item.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-4 whitespace-nowrap text-right">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedHistory(item)}
+                        className="opacity-0 group-hover:opacity-100 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 hover:bg-blue-50 transition-all duration-200"
+                      >
+                        <Eye size={14} /> View
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="px-5 py-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <p className="text-sm text-slate-500">
+            Showing <span className="font-semibold text-slate-700">{visibleRows.length}</span> of {filteredHistory.length} emails
+          </p>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page === 1}
+              onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm text-slate-600 disabled:opacity-50 hover:bg-slate-50"
+            >
+              Previous
+            </button>
+
+            {Array.from({ length: pageCount }, (_, i) => i + 1).map((item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setPage(item)}
+                className={`h-8 w-8 rounded-lg text-sm font-semibold ${
+                  page === item
+                    ? 'bg-blue-600 text-white'
+                    : 'border border-slate-200 text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {item}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              disabled={page >= pageCount}
+              onClick={() => setPage((prev) => Math.min(prev + 1, pageCount))}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 text-sm text-slate-600 disabled:opacity-50 hover:bg-slate-50"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {selectedHistory && (
+        <EmailViewModal item={selectedHistory} onClose={() => setSelectedHistory(null)} />
+      )}
+    </div>
+  );
+}
 
 function EmailViewModal({ item, onClose }) {
   const modalContent = (
@@ -2378,7 +2687,7 @@ function UsersRolesPage({ currentUser, showToast }) {
   const currentUserId = Number(currentUser?.id);
 
   return (
-    <div className="max-w-5xl animate-fade-in space-y-5">
+    <div className="w-full min-w-0 animate-fade-in space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold text-slate-900">Users & Roles</h2>
@@ -2388,13 +2697,13 @@ function UsersRolesPage({ currentUser, showToast }) {
         <button
           type="button"
           onClick={openCreate}
-          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all shadow-sm shadow-blue-600/20"
+          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-all shadow-sm shadow-blue-600/20 w-full sm:w-auto"
         >
           <Plus size={16} /> Add User
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <RoleSummaryCard
           title="Admin"
           description="Full system access — manage leads, emails, users, and settings."
@@ -2407,22 +2716,22 @@ function UsersRolesPage({ currentUser, showToast }) {
         />
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden w-full">
+        <div className="px-4 sm:px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <span className="text-sm text-slate-500 font-medium">
             {loading ? 'Refreshing team list...' : 'Team Member Access List'}
           </span>
           <button
             type="button"
             onClick={loadUsersAndRoles}
-            className="h-9 w-9 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 transition-all"
+            className="h-9 w-9 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 transition-all shrink-0"
           >
             <RefreshCcw size={15} />
           </button>
         </div>
 
         <div className="overflow-x-auto w-full">
-          <table className="w-full text-sm text-left min-w-[650px]">
+          <table className="w-full text-sm text-left min-w-[720px]">
             <thead className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider">
               <tr>
                 <th className="px-5 py-3">User</th>
@@ -2489,7 +2798,7 @@ function UsersRolesPage({ currentUser, showToast }) {
                       </td>
 
                       <td className="px-5 py-4 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                        <div className="inline-flex items-center gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity duration-200">
                           <button
                             type="button"
                             onClick={() => openEdit(user)}
@@ -2664,17 +2973,11 @@ function UserModal({ user, roles, onSave, onClose }) {
               Role
             </label>
 
-            <select
+            <Select
               value={form.role_id}
-              onChange={(e) => updateForm('role_id', e.target.value)}
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-            >
-              {roles.map((role) => (
-                <option key={role.id} value={role.id}>
-                  {role.role_name}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => updateForm('role_id', value)}
+              options={roles.map((role) => ({ value: role.id, label: role.role_name }))}
+            />
           </div>
 
           <div>
@@ -2682,14 +2985,14 @@ function UserModal({ user, roles, onSave, onClose }) {
               Status
             </label>
 
-            <select
+            <Select
               value={form.status}
-              onChange={(e) => updateForm('status', e.target.value)}
-              className="w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-            >
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
+              onChange={(value) => updateForm('status', value)}
+              options={[
+                { value: 'active', label: 'Active' },
+                { value: 'inactive', label: 'Inactive' },
+              ]}
+            />
           </div>
 
           <button
@@ -2909,10 +3212,10 @@ function SettingsPage({ user, roleName, showToast }) {
       const data = await res.json();
 
       if (res.ok) {
-        setSaved(data.message || 'SMTP Connection test successful!');
-        showToast?.('SMTP Connection test successful!');
+        setSaved(data.message || 'SMTP connection test successful.');
+        showToast?.('SMTP connection test successful.');
       } else {
-        setError(data.error || 'SMTP Connection test failed.');
+        setError(data.error || 'SMTP connection test failed.');
       }
     } catch (err) {
       console.error(err);
@@ -2923,7 +3226,7 @@ function SettingsPage({ user, roleName, showToast }) {
   };
 
   return (
-    <div className="space-y-5 max-w-3xl">
+    <div className="space-y-5">
       {saved && (
         <div className="px-4 py-3 bg-emerald-50 border border-emerald-100 text-emerald-700 rounded-lg text-sm flex items-center gap-2 animate-fade-in">
           <CheckCircle2 size={16} />
@@ -2938,6 +3241,7 @@ function SettingsPage({ user, roleName, showToast }) {
         </div>
       )}
 
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
       <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-6 hover-lift">
         <h2 className="text-lg font-semibold text-slate-900">Account Settings</h2>
 
@@ -2969,7 +3273,7 @@ function SettingsPage({ user, roleName, showToast }) {
 
           <button
             type="button"
-            onClick={() => { setSaved('Account settings saved.'); showToast?.('Account settings saved.'); }}
+            onClick={() => { setSaved('Account settings saved successfully.'); showToast?.('Account settings saved successfully.'); }}
             className="px-5 py-2.5 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 transition-all"
           >
             Save Changes
@@ -2999,14 +3303,14 @@ function SettingsPage({ user, roleName, showToast }) {
             <label className="block text-sm font-medium text-slate-700 mb-1">
               Encryption
             </label>
-            <select
+            <Select
               value={emailSettings.encryption}
-              onChange={(e) => updateEmailSetting('encryption', e.target.value)}
-              className="w-full px-4 py-2.5 bg-white border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all"
-            >
-              <option value="TLS">TLS</option>
-              <option value="SSL">SSL</option>
-            </select>
+              onChange={(value) => updateEmailSetting('encryption', value)}
+              options={[
+                { value: 'TLS', label: 'TLS' },
+                { value: 'SSL', label: 'SSL' },
+              ]}
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -3067,6 +3371,7 @@ function SettingsPage({ user, roleName, showToast }) {
           </div>
         </div>
       </div>
+      </div>
     </div>
   );
 }
@@ -3085,21 +3390,38 @@ function SettingsInput({
   readOnly = false,
   type = 'text',
 }) {
+  const [showPassword, setShowPassword] = useState(false);
+  const isPassword = type === 'password';
+
   return (
     <div>
       <label className="block text-sm font-medium text-slate-700 mb-1">
         {label}
       </label>
 
-      <input
-        type={type}
-        value={value}
-        readOnly={readOnly}
-        onChange={(e) => onChange(e.target.value)}
-        className={`w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all ${
-          readOnly ? 'bg-slate-50 text-slate-500' : 'bg-white'
-        }`}
-      />
+      <div className="relative">
+        <input
+          type={isPassword && showPassword ? 'text' : type}
+          value={value}
+          readOnly={readOnly}
+          onChange={(e) => onChange(e.target.value)}
+          className={`w-full px-4 py-2.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 transition-all ${
+            isPassword ? 'pr-11' : ''
+          } ${readOnly ? 'bg-slate-50 text-slate-500' : 'bg-white'}`}
+        />
+
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setShowPassword((prev) => !prev)}
+            tabIndex={-1}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
