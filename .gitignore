@@ -3,3 +3,5 @@ dist/
 .env 
 .vscode/
 leadflow_crm.sql
+.claude/
+docs/
