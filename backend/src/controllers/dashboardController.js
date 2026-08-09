@@ -19,12 +19,10 @@ export const loadMetrics = async (req, res) => {
       50
     );
 
-    // Lead filter scoped strictly by role
     const leadWhere = isAdmin
       ? { deleted_at: null }
       : { deleted_at: null, assigned_user_id: req.user.id };
 
-    // Metric totals
     const totalLeads = await prisma.lead.count({
       where: leadWhere,
     });
@@ -50,6 +48,48 @@ export const loadMetrics = async (req, res) => {
       },
     });
 
+    const notInterestedCount = await prisma.lead.count({
+      where: {
+        ...leadWhere,
+        status: { status_name: 'Not Interested' },
+      },
+    });
+
+    // Conversion rate formula: Converted / (Converted + Not Interested) or Converted / Total
+    const denominator = convertedCount + notInterestedCount;
+    const rawConversionRate = denominator > 0
+      ? (convertedCount / denominator) * 100
+      : totalLeads > 0
+        ? (convertedCount / totalLeads) * 100
+        : 0;
+
+    const conversionRate = `${rawConversionRate.toFixed(1)}%`;
+
+    // Follow-ups due today or overdue
+    const todayEnd = new Date();
+    todayEnd.setHours(23, 59, 59, 999);
+
+    const followUpsDue = await prisma.lead.count({
+      where: {
+        ...leadWhere,
+        next_follow_up_date: { lte: todayEnd },
+        status: { status_name: { notIn: ['Converted', 'Not Interested'] } },
+      },
+    });
+
+    // Product breakdown
+    const conversionsByProduct = {
+      snapServeLite: await prisma.lead.count({
+        where: { ...leadWhere, converted_product: 'SnapServe Lite' },
+      }),
+      snapServeFull: await prisma.lead.count({
+        where: { ...leadWhere, converted_product: 'SnapServe Full' },
+      }),
+      others: await prisma.lead.count({
+        where: { ...leadWhere, converted_product: 'Others' },
+      }),
+    };
+
     // Date ranges for MTD comparison
     const now = new Date();
     const firstDayCurrentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -69,7 +109,6 @@ export const loadMetrics = async (req, res) => {
       },
     };
 
-    // Live Month-over-Month calculations with 0% fallback
     const totalLeadsCurrent = await prisma.lead.count({ where: currentMonthWhere });
     const totalLeadsLast = await prisma.lead.count({ where: lastMonthWhere });
     const totalLeadsChange = calculateChange(totalLeadsCurrent, totalLeadsLast);
@@ -135,7 +174,6 @@ export const loadMetrics = async (req, res) => {
       },
     });
 
-    // Calculate live Weekly Outreach data from EmailLog table
     const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const weeklyOutreachMap = {
       Mon: { day: 'Mon', sent: 0, replies: 0 },
@@ -187,6 +225,9 @@ export const loadMetrics = async (req, res) => {
         emailedCount,
         repliesCount,
         convertedCount,
+        conversionRate,
+        followUpsDue,
+        conversionsByProduct,
         changes: {
           totalLeads: totalLeadsChange,
           emailedCount: emailedChange,

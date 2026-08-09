@@ -3,6 +3,9 @@ import prisma from '../utils/db.js';
 import {
   saveLead,
   fetchVariables,
+  bulkStatusChange,
+  bulkReassign,
+  markReplied,
 } from '../controllers/leadController.js';
 import {
   requireAuth,
@@ -17,7 +20,14 @@ router.post('/', requireAuth, saveLead);
 // 2. Load Configuration Dropdowns (GET /api/leads/variables)
 router.get('/variables', requireAuth, fetchVariables);
 
-// 3. Dynamic Lead Retrieval with Strict Filtering & Source Inclusion
+// Bulk Actions
+router.post('/bulk-status', requireAuth, bulkStatusChange);
+router.post('/bulk-assign', requireAuth, bulkReassign);
+
+// Manual Reply Logging
+router.post('/:id/reply', requireAuth, markReplied);
+
+// 3. Dynamic Lead Retrieval with Source & Status Filtering
 // GET /api/leads
 router.get('/', requireAuth, async (req, res) => {
   try {
@@ -28,59 +38,32 @@ router.get('/', requireAuth, async (req, res) => {
       deleted_at: null,
     };
 
-    // Staff can only see leads assigned to them.
     if (!isAdmin) {
       where.assigned_user_id = req.user.id;
     }
 
     if (status_id) {
       const parsedStatusId = Number.parseInt(status_id, 10);
-
-      if (Number.isNaN(parsedStatusId)) {
-        return res.status(400).json({
-          error: 'Invalid lead status filter.',
-        });
+      if (!Number.isNaN(parsedStatusId)) {
+        where.status_id = parsedStatusId;
       }
-
-      where.status_id = parsedStatusId;
     }
 
     if (source_id) {
       const parsedSourceId = Number.parseInt(source_id, 10);
-
-      if (Number.isNaN(parsedSourceId)) {
-        return res.status(400).json({
-          error: 'Invalid lead source filter.',
-        });
+      if (!Number.isNaN(parsedSourceId)) {
+        where.source_id = parsedSourceId;
       }
-
-      where.source_id = parsedSourceId;
     }
 
     const searchValue = String(search || '').trim();
 
     if (searchValue) {
       where.OR = [
-        {
-          first_name: {
-            contains: searchValue,
-          },
-        },
-        {
-          last_name: {
-            contains: searchValue,
-          },
-        },
-        {
-          email: {
-            contains: searchValue,
-          },
-        },
-        {
-          company_name: {
-            contains: searchValue,
-          },
-        },
+        { first_name: { contains: searchValue } },
+        { last_name: { contains: searchValue } },
+        { email: { contains: searchValue } },
+        { company_name: { contains: searchValue } },
       ];
     }
 
@@ -106,7 +89,6 @@ router.get('/', requireAuth, async (req, res) => {
     return res.json(leads);
   } catch (err) {
     console.error('Error fetching leads:', err);
-
     return res.status(500).json({
       error: 'Failed to retrieve pipeline leads.',
     });

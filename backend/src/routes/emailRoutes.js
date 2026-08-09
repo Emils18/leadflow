@@ -10,17 +10,24 @@ import {
   createTemplateController,
   updateTemplateController,
   deleteTemplateController,
+  saveDraftController,
+  trackOpenController,
 } from '../controllers/emailController.js';
-import { requireAuth } from '../middleware/auth.js';
+import { requireAuth, requirePermission } from '../middleware/auth.js';
 
 const router = express.Router();
 
-router.post('/send', requireAuth, sendEmailController);
+// Public Open Tracking Pixel Endpoint (No Auth required for email clients)
+router.get('/track/open/:log_id', trackOpenController);
+
+// Protected Email Endpoints
+router.post('/send', requireAuth, requirePermission('can_send_email'), sendEmailController);
+router.post('/draft', requireAuth, saveDraftController);
 router.get('/logs', requireAuth, getEmailLogsController);
 router.get('/quota', requireAuth, getEmailQuotaController);
-router.get('/settings', requireAuth, getSmtpSettingsController);
-router.post('/settings', requireAuth, updateSmtpSettingsController);
-router.post('/test-connection', requireAuth, testSmtpConnectionController);
+router.get('/settings', requireAuth, requirePermission('can_manage_settings'), getSmtpSettingsController);
+router.post('/settings', requireAuth, requirePermission('can_manage_settings'), updateSmtpSettingsController);
+router.post('/test-connection', requireAuth, requirePermission('can_manage_settings'), testSmtpConnectionController);
 
 // Email Template Endpoints
 router.get('/templates', requireAuth, getTemplatesController);

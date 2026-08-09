@@ -463,3 +463,191 @@ export const fetchVariables = async (req, res) => {
     });
   }
 };
+
+// Bulk status change endpoint
+export const bulkStatusChange = async (req, res) => {
+  try {
+    const { lead_ids, status_id } = req.body;
+    const isAdmin = isAdminUser(req.user);
+
+    if (!Array.isArray(lead_ids) || lead_ids.length === 0 || !status_id) {
+      return res.status(400).json({ error: 'Please select at least one lead and a target status.' });
+    }
+
+    const parsedStatusId = Number(status_id);
+    const targetStatus = await prisma.leadStatus.findUnique({ where: { id: parsedStatusId } });
+
+    if (!targetStatus) {
+      return res.status(400).json({ error: 'Invalid lead status.' });
+    }
+
+    const where = {
+      id: { in: lead_ids.map((id) => Number(id)).filter(Boolean) },
+      deleted_at: null,
+      ...(isAdmin ? {} : { assigned_user_id: req.user.id }),
+    };
+
+    const targetLeads = await prisma.lead.findMany({ where, select: { id: true, company_name: true } });
+
+    if (targetLeads.length === 0) {
+      return res.status(404).json({ error: 'No matching leads found for bulk update.' });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.lead.updateMany({
+        where: { id: { in: targetLeads.map((l) => l.id) } },
+        data: { status_id: targetStatus.id },
+      });
+
+      for (const l of targetLeads) {
+        await tx.leadActivity.create({
+          data: {
+            lead_id: l.id,
+            user_id: req.user.id,
+            activity_type: isConvertedStatus(targetStatus.status_name) ? 'converted' : 'updated',
+            description: `Bulk update: status set to "${targetStatus.status_name}".`,
+          },
+        });
+      }
+    });
+
+    return res.status(200).json({
+      message: `Successfully updated ${targetLeads.length} lead(s) to status "${targetStatus.status_name}".`,
+      count: targetLeads.length,
+    });
+  } catch (error) {
+    console.error('Bulk status change error:', error);
+    return res.status(500).json({ error: 'Failed to perform bulk status update.' });
+  }
+};
+
+// Bulk reassign endpoint
+export const bulkReassign = async (req, res) => {
+  try {
+    const { lead_ids, assigned_user_id } = req.body;
+    const isAdmin = isAdminUser(req.user);
+
+    if (!isAdmin) {
+      return res.status(403).json({ error: 'Only administrators can bulk reassign leads.' });
+    }
+
+    if (!Array.isArray(lead_ids) || lead_ids.length === 0 || !assigned_user_id) {
+      return res.status(400).json({ error: 'Please select at least one lead and an assignee.' });
+    }
+
+    const parsedUserId = Number(assigned_user_id);
+    const newOwner = await prisma.user.findFirst({ where: { id: parsedUserId, status: 'active' } });
+
+    if (!newOwner) {
+      return res.status(400).json({ error: 'Selected assigned user is invalid or inactive.' });
+    }
+
+    const targetLeads = await prisma.lead.findMany({
+      where: {
+        id: { in: lead_ids.map((id) => Number(id)).filter(Boolean) },
+        deleted_at: null,
+      },
+      select: { id: true, company_name: true },
+    });
+
+    if (targetLeads.length === 0) {
+      return res.status(404).json({ error: 'No matching leads found.' });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.lead.updateMany({
+        where: { id: { in: targetLeads.map((l) => l.id) } },
+        data: { assigned_user_id: newOwner.id },
+      });
+
+      for (const l of targetLeads) {
+        await tx.leadActivity.create({
+          data: {
+            lead_id: l.id,
+            user_id: req.user.id,
+            activity_type: 'updated',
+            description: `Reassigned to ${newOwner.first_name} ${newOwner.last_name || ''}.`,
+          },
+        });
+      }
+    });
+
+    return res.status(200).json({
+      message: `Successfully reassigned ${targetLeads.length} lead(s) to ${newOwner.first_name}.`,
+      count: targetLeads.length,
+    });
+  } catch (error) {
+    console.error('Bulk reassign error:', error);
+    return res.status(500).json({ error: 'Failed to bulk reassign leads.' });
+  }
+};
+
+// Manual "Mark Replied" endpoint
+export const markReplied = async (req, res) => {
+  try {
+    const leadId = Number(req.params.id);
+    const { note } = req.body;
+    const isAdmin = isAdminUser(req.user);
+
+    if (!leadId || isNaN(leadId)) {
+      return res.status(400).json({ error: 'Invalid lead ID.' });
+    }
+
+    const lead = await prisma.lead.findFirst({
+      where: {
+        id: leadId,
+        deleted_at: null,
+        ...(isAdmin ? {} : { assigned_user_id: req.user.id }),
+      },
+    });
+
+    if (!lead) {
+      return res.status(404).json({ error: 'Lead profile not found or access is restricted.' });
+    }
+
+    let repliedStatus = await prisma.leadStatus.findFirst({
+      where: { status_name: 'Replied' },
+    });
+
+    if (!repliedStatus) {
+      repliedStatus = await prisma.leadStatus.create({
+        data: { status_name: 'Replied', display_order: 3, color_hex: '#3b82f6' },
+      });
+    }
+
+    await prisma.$transaction(async (tx) => {
+      await tx.lead.update({
+        where: { id: leadId },
+        data: { status_id: repliedStatus.id },
+      });
+
+      await tx.leadActivity.create({
+        data: {
+          lead_id: leadId,
+          user_id: req.user.id,
+          activity_type: 'replied',
+          description: note
+            ? `Marked as Replied: "${note}"`
+            : 'Marked lead as Replied.',
+        },
+      });
+
+      if (note) {
+        await tx.leadNote.create({
+          data: {
+            lead_id: leadId,
+            user_id: req.user.id,
+            note: String(note).trim(),
+          },
+        });
+      }
+    });
+
+    return res.status(200).json({
+      message: 'Lead marked as Replied successfully.',
+    });
+  } catch (error) {
+    console.error('Mark replied error:', error);
+    return res.status(500).json({ error: 'Failed to mark lead as replied.' });
+  }
+};

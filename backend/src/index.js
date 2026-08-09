@@ -13,11 +13,43 @@ import settingsRoutes from './routes/settingsRoutes.js';
 
 dotenv.config();
 
+// Startup Security Hardening Check (Item 12.1)
+const REQUIRED_ENV_SECRETS = ['JWT_SECRET', 'SMTP_ENCRYPTION_KEY'];
+const missingEnvSecrets = [];
+
+if (process.env.NODE_ENV === 'production') {
+  REQUIRED_ENV_SECRETS.forEach((secretKey) => {
+    if (!process.env[secretKey]) {
+      missingEnvSecrets.push(secretKey);
+    }
+  });
+
+  if (missingEnvSecrets.length > 0) {
+    console.error(`FATAL SECURITY ERROR: Missing environment secrets in production: ${missingEnvSecrets.join(', ')}`);
+    process.exit(1);
+  }
+}
+
 const app = express();
 
-app.use(cors({ origin: 'http://localhost:5173' }));
+// Configurable CORS Allowlist from Environment (Item 12.2)
+const allowedOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim())
+  : ['http://localhost:5173'];
 
-// INCREASED JSON PAYLOAD LIMIT TO 50MB FOR EMAIL IMAGES
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+        return callback(null, true);
+      }
+      return callback(new Error('CORS policy restriction: Origin not allowed.'));
+    },
+    credentials: true,
+  })
+);
+
+// Payload limit configured for high-res assets & HTML templates
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
@@ -33,7 +65,7 @@ app.use('/api/settings', settingsRoutes);
 
 app.use((err, req, res, next) => {
   console.error(err);
-  return res.status(500).json({ error: 'Internal system server error.' });
+  return res.status(500).json({ error: err.message || 'Internal system server error.' });
 });
 
 const PORT = process.env.PORT || 5000;

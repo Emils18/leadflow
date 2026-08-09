@@ -26,8 +26,46 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
   const senderName = fromName || process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
   const replyToEmail = fromEmail || 'admin@sales-cubetech.cloud';
 
-  const logoPath = path.resolve(process.cwd(), '../frontend/public/logo.png');
-  const hasLocalLogoFile = fs.existsSync(logoPath);
+  // Find logo file across common root/frontend folder paths
+  const possibleLogoPaths = [
+    path.resolve(process.cwd(), '../frontend/public/logo.png'),
+    path.resolve(process.cwd(), 'frontend/public/logo.png'),
+    path.resolve(process.cwd(), 'public/logo.png'),
+    path.resolve(process.cwd(), 'src/public/logo.png'),
+  ];
+  const logoPath = possibleLogoPaths.find((p) => fs.existsSync(p));
+  const hasLocalLogoFile = Boolean(logoPath);
+
+  let processedBodyHtml = html || (text ? text.replace(/\n/g, '<br>') : '');
+  const inlineAttachments = [];
+
+  // Automatically convert base64 images in HTML body to trusted CID attachments for Gmail
+  const base64ImgRegex = /<img([^>]+)src=["']data:image\/(png|jpeg|jpg|gif|webp);base64,([^"']+)["']([^>]*)>/gi;
+  let matchCount = 0;
+
+  processedBodyHtml = processedBodyHtml.replace(
+    base64ImgRegex,
+    (match, beforeSrc, imageType, base64Data, afterSrc) => {
+      matchCount += 1;
+      const cidName = `inline_body_img_${matchCount}_${Date.now()}`;
+
+      inlineAttachments.push({
+        filename: `image_${matchCount}.${imageType}`,
+        content: Buffer.from(base64Data, 'base64'),
+        cid: cidName,
+      });
+
+      return `<img${beforeSrc}src="cid:${cidName}"${afterSrc}>`;
+    }
+  );
+
+  if (hasLocalLogoFile) {
+    inlineAttachments.push({
+      filename: 'logo.png',
+      path: logoPath,
+      cid: 'cubetech_logo',
+    });
+  }
 
   // Responsive 600px HTML Email Card Container with Dynamic Logo
   const companyFooterHtml = `
@@ -58,7 +96,7 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
               <!-- Card Email Body -->
               <tr>
                 <td style="padding: 32px; color: #1e293b; font-size: 15px; line-height: 1.65;">
-                  ${html || (text ? text.replace(/\n/g, '<br>') : '')}
+                  ${processedBodyHtml}
                 </td>
               </tr>
 
@@ -84,15 +122,7 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
     text: text || '',
     html: companyFooterHtml,
     replyTo: replyToEmail,
-    attachments: hasLocalLogoFile
-      ? [
-          {
-            filename: 'logo.png',
-            path: logoPath,
-            cid: 'cubetech_logo',
-          },
-        ]
-      : [],
+    attachments: inlineAttachments,
   };
 
   return await transporter.sendMail(mailOptions);
