@@ -3,16 +3,16 @@ import path from 'path';
 import fs from 'fs';
 
 export async function sendMail({ to, subject, text, html, fromName, fromEmail }) {
-  // Always use the primary working Brevo SMTP credentials to guarantee sending
+  // Read SMTP configuration purely from environment variables (No hardcoded secrets)
   const host = process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com';
   const port = Number(process.env.CUBETECH_SMTP_PORT) || 2525;
-  const user = process.env.CUBETECH_SMTP_USER || 'addaae001@smtp-brevo.com';
-  const pass = process.env.CUBETECH_SMTP_PASS || 'xsmtpsib-34567a96eb2b59031c0f96295772d6020c94cf9a513efa444f5357ba27c7f1bc-QmliILux5Fde7mtj';
+  const user = process.env.CUBETECH_SMTP_USER || '';
+  const pass = process.env.CUBETECH_SMTP_PASS || '';
 
   const transporter = nodemailer.createTransport({
     host,
     port,
-    secure: false, // Brevo port 2525 uses STARTTLS, not implicit SSL
+    secure: false,
     auth: {
       user,
       pass,
@@ -22,7 +22,7 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
     },
   });
 
-  const verifiedBrevoSender = process.env.CUBETECH_SMTP_FROM || 'act.cminguito@gmail.com';
+  const verifiedBrevoSender = process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud';
   const senderName = fromName || process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
   const replyToEmail = fromEmail || 'admin@sales-cubetech.cloud';
 
@@ -129,11 +129,10 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
 }
 
 export async function testSmtpConnection({ testRecipient, fromName, fromEmail }) {
-  // Always use the primary working Brevo SMTP credentials to guarantee sending
   const host = process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com';
   const port = Number(process.env.CUBETECH_SMTP_PORT) || 2525;
-  const user = process.env.CUBETECH_SMTP_USER || 'addaae001@smtp-brevo.com';
-  const pass = process.env.CUBETECH_SMTP_PASS || 'xsmtpsib-34567a96eb2b59031c0f96295772d6020c94cf9a513efa444f5357ba27c7f1bc-QmliILux5Fde7mtj';
+  const user = process.env.CUBETECH_SMTP_USER || '';
+  const pass = process.env.CUBETECH_SMTP_PASS || '';
 
   const transporter = nodemailer.createTransport({
     host,
@@ -151,7 +150,7 @@ export async function testSmtpConnection({ testRecipient, fromName, fromEmail })
   await transporter.verify();
 
   if (testRecipient) {
-    const verifiedBrevoSender = process.env.CUBETECH_SMTP_FROM || 'act.cminguito@gmail.com';
+    const verifiedBrevoSender = process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud';
     const senderName = fromName || process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
     const replyToEmail = fromEmail || 'admin@sales-cubetech.cloud';
 

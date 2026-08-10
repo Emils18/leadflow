@@ -32,18 +32,29 @@ if (process.env.NODE_ENV === 'production') {
 
 const app = express();
 
-// Configurable CORS Allowlist from Environment (Item 12.2)
-const allowedOrigins = process.env.CORS_ORIGIN
+// Configurable CORS Allowlist with Production Fallbacks (Item 12.2)
+const defaultOrigins = [
+  'http://localhost:5173',
+  'http://localhost:3000',
+  'http://localhost:5000',
+  'https://crm.cubetech.cloud',
+];
+
+const envOrigins = process.env.CORS_ORIGIN
   ? process.env.CORS_ORIGIN.split(',').map((o) => o.trim())
-  : ['http://localhost:5173'];
+  : [];
+
+const allowedOrigins = [...new Set([...defaultOrigins, ...envOrigins])];
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+      // Allow requests with no origin (like mobile apps, curl, or server-to-server)
+      if (!origin) return callback(null, true);
+      if (allowedOrigins.indexOf(origin) !== -1 || allowedOrigins.includes('*')) {
         return callback(null, true);
       }
-      return callback(new Error('CORS policy restriction: Origin not allowed.'));
+      return callback(null, false);
     },
     credentials: true,
   })
@@ -65,7 +76,7 @@ app.use('/api/settings', settingsRoutes);
 
 app.use((err, req, res, next) => {
   console.error(err);
-  return res.status(500).json({ error: err.message || 'Internal system server error.' });
+  return res.status(500).json({ error: err?.message || 'Internal system server error.' });
 });
 
 const PORT = process.env.PORT || 5000;
