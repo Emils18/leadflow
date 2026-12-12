@@ -1,30 +1,56 @@
 import nodemailer from 'nodemailer';
 import path from 'path';
 import fs from 'fs';
+import prisma from './db.js';
+import { decryptSecret } from './crypto.js';
+
+async function resolveSmtpConfig() {
+  try {
+    const dbSetting = await prisma.smtpSetting.findFirst({ orderBy: { id: 'desc' } });
+    const dbPass = dbSetting?.smtp_password_encrypted ? decryptSecret(dbSetting.smtp_password_encrypted) : '';
+    if (dbSetting?.smtp_host && dbSetting?.smtp_username && dbPass) {
+      return {
+        host: dbSetting.smtp_host,
+        port: Number(dbSetting.smtp_port) || 587,
+        user: dbSetting.smtp_username,
+        pass: dbPass,
+        fromEmail: dbSetting.from_email,
+        fromName: dbSetting.from_name,
+      };
+    }
+  } catch (e) {
+    console.error('Failed reading DB SMTP settings:', e.message);
+  }
+  return {
+    host: process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com',
+    port: Number(process.env.CUBETECH_SMTP_PORT) || 2525,
+    user: process.env.CUBETECH_SMTP_USER || '',
+    pass: process.env.CUBETECH_SMTP_PASS || '',
+    fromEmail: process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud',
+    fromName: process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations',
+  };
+}
 
 export async function sendMail({ to, subject, text, html, fromName, fromEmail }) {
   // Read SMTP configuration purely from environment variables (No hardcoded secrets)
-  const host = process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com';
-  const port = Number(process.env.CUBETECH_SMTP_PORT) || 2525;
-  const user = process.env.CUBETECH_SMTP_USER || '';
-  const pass = process.env.CUBETECH_SMTP_PASS || '';
+  const smtp = await resolveSmtpConfig();
 
   const transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: false,
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.port === 465,
     auth: {
-      user,
-      pass,
+      user: smtp.user,
+      pass: smtp.pass,
     },
     tls: {
       rejectUnauthorized: false,
     },
   });
 
-  const verifiedBrevoSender = process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud';
-  const senderName = fromName || process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
-  const replyToEmail = fromEmail || 'admin@sales-cubetech.cloud';
+  const verifiedBrevoSender = smtp.fromEmail || 'admin@sales-cubetech.cloud';
+  const senderName = fromName || smtp.fromName || 'Cube Tech Innovations';
+  const replyToEmail = fromEmail || smtp.fromEmail || 'admin@sales-cubetech.cloud';
 
   // Find logo file across common root/frontend folder paths
   const possibleLogoPaths = [
@@ -129,18 +155,15 @@ export async function sendMail({ to, subject, text, html, fromName, fromEmail })
 }
 
 export async function testSmtpConnection({ testRecipient, fromName, fromEmail }) {
-  const host = process.env.CUBETECH_SMTP_HOST || 'smtp-relay.brevo.com';
-  const port = Number(process.env.CUBETECH_SMTP_PORT) || 2525;
-  const user = process.env.CUBETECH_SMTP_USER || '';
-  const pass = process.env.CUBETECH_SMTP_PASS || '';
+  const smtp = await resolveSmtpConfig();
 
   const transporter = nodemailer.createTransport({
-    host,
-    port,
-    secure: false,
+    host: smtp.host,
+    port: smtp.port,
+    secure: smtp.port === 465,
     auth: {
-      user,
-      pass,
+      user: smtp.user,
+      pass: smtp.pass,
     },
     tls: {
       rejectUnauthorized: false,
@@ -150,9 +173,9 @@ export async function testSmtpConnection({ testRecipient, fromName, fromEmail })
   await transporter.verify();
 
   if (testRecipient) {
-    const verifiedBrevoSender = process.env.CUBETECH_SMTP_FROM || 'admin@sales-cubetech.cloud';
-    const senderName = fromName || process.env.CUBETECH_SMTP_FROM_NAME || 'Cube Tech Innovations';
-    const replyToEmail = fromEmail || 'admin@sales-cubetech.cloud';
+    const verifiedBrevoSender = smtp.fromEmail || 'admin@sales-cubetech.cloud';
+    const senderName = fromName || smtp.fromName || 'Cube Tech Innovations';
+    const replyToEmail = fromEmail || smtp.fromEmail || 'admin@sales-cubetech.cloud';
 
     await transporter.sendMail({
       from: `"${senderName}" <${verifiedBrevoSender}>`,
