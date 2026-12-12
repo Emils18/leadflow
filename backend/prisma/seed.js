@@ -5,7 +5,7 @@ const prisma = new PrismaClient();
 
 async function main() {
   console.log('Resetting schema tables...');
-  await prisma.$executeRaw`SET FOREIGN_KEY_CHECKS = 0;`;
+  
   await prisma.leadTagMap.deleteMany({});
   await prisma.leadTag.deleteMany({});
   await prisma.leadActivity.deleteMany({});
@@ -17,7 +17,7 @@ async function main() {
   await prisma.leadStatus.deleteMany({});
   await prisma.user.deleteMany({});
   await prisma.role.deleteMany({});
-  await prisma.$executeRaw`SET FOREIGN_KEY_CHECKS = 1;`;
+  
 
   console.log('Seeding baseline tables...');
 

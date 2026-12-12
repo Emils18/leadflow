@@ -3,5 +3,7 @@ dist/
 .env 
 .vscode/
 leadflow_crm.sql
+/.local-db/
 .claude/
 docs/
+leadflow-n8n-workflow.json

@@ -2995,7 +2995,7 @@ function SettingsPage({ user, roleName, showToast }) {
     smtpPassword: '',
     senderEmail: 'admin@sales-cubetech.cloud',
     fromName: 'Cube Tech Innovations',
-    logoUrl: 'https://crm.cubetech.cloud/logo.png',
+    logoUrl: '/logo.svg',
   });
 
   const [saved, setSaved] = useState('');
@@ -3230,7 +3230,7 @@ function SettingsPage({ user, roleName, showToast }) {
               label="Company Logo Image URL"
               value={emailSettings.logoUrl}
               onChange={(value) => updateEmailSetting('logoUrl', value)}
-              placeholder="https://crm.cubetech.cloud/logo.png"
+              placeholder="/logo.svg"
             />
 
             <div className="flex flex-wrap items-center gap-3 pt-2">

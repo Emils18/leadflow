@@ -14,7 +14,7 @@ LeadFlow CRM is a web-based Customer Relationship Management system for managing
 
 ## Backend
 
-- Node.js
+- Node.js 24 LTS
 - Express.js
 - Prisma ORM
 - JWT Authentication
@@ -46,7 +46,7 @@ Before running the project, install the following:
 # Local Services Used
 
 - XAMPP MySQL is used as the local database server.
-- phpMyAdmin is used to import the database.
+- Prisma migrations create the local database schema.
 - Backend runs on Node.js + Express.
 - Frontend runs on Vite.
 - No cron jobs are currently required.
@@ -80,7 +80,6 @@ leadflow/
 │   ├── package.json
 │   └── package-lock.json
 │
-├── leadflow_crm.sql
 └── README.md
 ```
 
@@ -104,16 +103,25 @@ cd leadflow
 
 ---
 
-## 2. Start XAMPP
+## 2. Start a Local MySQL or MariaDB Server
 
-Open the XAMPP Control Panel and start:
+If you use XAMPP, start MySQL in the XAMPP Control Panel. You can also use a standalone MySQL or MariaDB server.
 
-- Apache
-- MySQL
+If the workspace already has portable MariaDB, check whether it is running from Command Prompt:
 
-Apache is required for phpMyAdmin.
+```cmd
+cd /d C:\leadflow
+.local-db\mariadb-11.4.14-winx64\bin\mariadb-admin.exe --no-defaults -h 127.0.0.1 -u root ping
+```
 
-Open phpMyAdmin:
+If the check says `mysqld is alive`, reuse that instance. If there is no running instance and the data directory is initialized, start MariaDB:
+
+```cmd
+cd /d C:\leadflow
+.local-db\mariadb-11.4.14-winx64\bin\mariadbd.exe --no-defaults --datadir=C:\leadflow\.local-db\data --bind-address=127.0.0.1 --port=3306 --console
+```
+
+If you want to manage the database with XAMPP's phpMyAdmin, start Apache and open:
 
 ```text
 http://localhost/phpmyadmin
@@ -121,7 +129,7 @@ http://localhost/phpmyadmin
 
 ---
 
-## 3. Create and Import Database
+## 3. Create the Local Database
 
 Create a database named:
 
@@ -129,39 +137,18 @@ Create a database named:
 leadflow_crm
 ```
 
-Import:
-
-```text
-leadflow_crm.sql
-```
-
-The database should contain tables such as:
-
-```text
-users
-roles
-leads
-lead_statuses
-lead_sources
-lead_activities
-lead_notes
-email_campaigns
-email_templates
-email_logs
-campaign_recipients
-smtp_settings
-```
+For a fresh setup, create an empty database. Apply the checked-in Prisma migrations in the backend setup below.
 
 ---
 
 # Backend Setup
 
-```bash
-cd backend
-npm install
+```cmd
+cd /d C:\leadflow\backend
+npm.cmd install
 ```
 
-Create a `.env` file:
+Create `backend/.env` if it is missing. Set `DATABASE_URL` to your local MySQL credentials and keep `PORT=5000` for the Vite proxy.
 
 ```env
 PORT=5000
@@ -169,23 +156,23 @@ DATABASE_URL="mysql://root:@localhost:3306/leadflow_crm"
 JWT_SECRET="temporary_signing_secret_for_jwt_leadflow"
 ```
 
-Generate Prisma Client:
+Generate Prisma Client and apply the checked-in migrations to your local database:
 
-```bash
-npx prisma generate
+```cmd
+npx.cmd prisma generate
+npx.cmd prisma migrate deploy
 ```
 
-If using migrations:
+On a new, empty local database, run the seed once to create the development login. The seed deletes existing records from several CRM tables.
 
-```bash
-npx prisma migrate dev
-npx prisma db seed
+```cmd
+npx.cmd prisma db seed
 ```
 
 Run the backend:
 
-```bash
-npm run dev
+```cmd
+npm.cmd run dev
 ```
 
 Backend URL:
@@ -198,10 +185,12 @@ http://localhost:5000
 
 # Frontend Setup
 
-```bash
-cd frontend
-npm install
-npm run dev
+Open a second Command Prompt window:
+
+```cmd
+cd /d C:\leadflow\frontend
+npm.cmd install
+npm.cmd run dev
 ```
 
 Frontend URL:
@@ -227,13 +216,6 @@ Example:
 ```text
 Email: emelio@cubetech.com
 Password: admin123
-```
-
-If the account does not exist:
-
-```bash
-cd backend
-npx prisma db seed
 ```
 
 ---
@@ -331,29 +313,11 @@ CUBETECH_SMTP_FROM_NAME="Cube Tech Innovations"
 
 # Common Commands
 
-## Backend
+From the project root, run these in separate Command Prompt windows after setup:
 
-```bash
-cd backend
-npm install
-npm run dev
-```
-
-## Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-## Prisma
-
-```bash
-cd backend
-npx prisma generate
-npx prisma migrate dev
-npx prisma db seed
+```cmd
+npm.cmd --prefix backend run dev
+npm.cmd --prefix frontend run dev
 ```
 
 ---

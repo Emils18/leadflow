@@ -37,7 +37,7 @@ const defaultOrigins = [
   'http://localhost:5173',
   'http://localhost:3000',
   'http://localhost:5000',
-  'https://crm.cubetech.cloud',
+  'https://crm.cubetech.cloud','https://leadflow-crm-beryl.vercel.app',
 ];
 
 const envOrigins = process.env.CORS_ORIGIN
@@ -79,7 +79,10 @@ app.use((err, req, res, next) => {
   return res.status(500).json({ error: err?.message || 'Internal system server error.' });
 });
 
+if (!process.env.VERCEL) {
 const PORT = process.env.PORT || 5000;
 app.listen(PORT, () => {
   console.log(`LeadFlow Secure Engine running on port ${PORT}`);
 });
+}
+export default app;
