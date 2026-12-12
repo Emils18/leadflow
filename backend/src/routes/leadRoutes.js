@@ -159,7 +159,7 @@ router.delete('/:id', requireAuth, async (req, res) => {
 });
 
 
-const triggerN8nOnLeadCreate = (req, res, next) => {
+function triggerN8nOnLeadCreate(req, res, next) {
   const origJson = res.json.bind(res);
   res.json = async (body) => {
     try {
